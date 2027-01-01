@@ -18,8 +18,8 @@
   "x": 0,
   "y": 0,
   "turn": 45,
-  "tilt": 38,
-  "far": 1.25
+  "tilt": 25,
+  "far": 0.45
  },
  "marks": [
   {
@@ -67,8 +67,8 @@
     "x": 0,
     "y": 0,
     "turn": 45,
-    "tilt": 38,
-    "far": 1.25
+    "tilt": 25,
+    "far": 0.45
    },
    "date": "2027-05-05",
    "minutes": 474
@@ -81,8 +81,8 @@
     "x": 0,
     "y": 0,
     "turn": 225,
-    "tilt": 38,
-    "far": 1.25
+    "tilt": 25,
+    "far": 0.45
    },
    "date": "2027-05-05",
    "minutes": 1197
@@ -102,6 +102,9 @@
    "minutes": 720
   }
  ],
+ "ground": "real",
+ "relief": [],
+ "buildings": [],
  "en": "Paris",
  "look": {
   "mode": "map",
@@ -118,6 +121,7 @@
   "water": true,
   "level": 0,
   "town": true,
+  "skin": true,
   "names": true,
   "compass": true
  }

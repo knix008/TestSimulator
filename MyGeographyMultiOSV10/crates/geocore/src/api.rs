@@ -1,11 +1,12 @@
 //! The door of the engine. A question is a JSON object with `do` and, after it, plain bytes (a tile,
 //! a file, numbers). An answer is JSON and plain bytes too: see `App::answer` for how they are packed.
+use crate::build;
 use crate::buildings::{self, House};
 use crate::dem::{self, Code, Mosaic};
 use crate::geo::{self, Region};
 use crate::import::{self, Own};
 use crate::raster::Grid;
-use crate::{contour, export, measure, shadow, sources, sun, synth, R};
+use crate::{ai, contour, export, measure, shadow, sources, sun, synth, R};
 use serde_json::{json, Value};
 
 #[derive(Default)]
@@ -127,9 +128,26 @@ impl App {
             }
             "land" => {
                 let m = self.mosaic.take().ok_or("no area was planned")?;
-                let (g, holes, mended) = m.grid(q.n("nx")? as usize, q.n("ny")? as usize, &self.own)?;
+                let (mut g, holes, mended) = m.grid(q.n("nx")? as usize, q.n("ny")? as usize, &self.own)?;
+                build::relief(&mut g, &v["relief"]);
                 self.set(g, holes, mended)
             }
+            // Land of one's own: no heights of a service, only what was put there.
+            "blank" => {
+                let r = q.region()?;
+                let (nx, ny) = dem::sides(&r, (q.or("n", 513.0) as usize).clamp(33, 2049));
+                let mut g = build::blank(r, nx, ny, q.t("ground"));
+                build::relief(&mut g, &v["relief"]);
+                self.set(g, 0.0, 0.0)
+            }
+            "kinds" => only(build::kinds()),
+
+            // ── the AI
+            "ai-question" => only(ai::question(q.t("language"), &v["now"])),
+            "ai-read" => only(ai::read(q.t("answer"), &v["now"])?),
+            "ai-place" => only(ai::place(&v["plan"], q.n("lon")?, q.n("lat")?)?),
+            "ai-offline" => only(ai::offline(q.t("wish"), &v["now"])?),
+
             "synth" => {
                 let g = synth::land(q.t("kind"), (q.or("n", 257.0) as usize).clamp(17, 2049), q.region()?, q.or("seed", 1.0) as u64);
                 self.set(g, 0.0, 0.0)
@@ -176,7 +194,8 @@ impl App {
                 self.houses.clear();
                 self.names.clear();
                 self.tops = None;
-                only(json!(true))
+                self.houses = build::houses(self.grid.as_ref().ok_or("there is no land yet")?, &v["buildings"]);
+                only(json!(self.houses.len()))
             }
             "vector" => {
                 let g = self.grid.as_ref().ok_or("there is no land yet")?;
@@ -193,6 +212,7 @@ impl App {
             }
             "built" => {
                 let g = self.grid.as_ref().ok_or("there is no land yet")?;
+                build::clear(&mut self.houses);
                 self.names.sort_by(|a, b| a["rank"].as_f64().unwrap_or(99.0).total_cmp(&b["rank"].as_f64().unwrap_or(99.0)));
                 let mut seen = std::collections::HashSet::new();
                 self.names.retain(|n| seen.insert((n["name"].to_string(), n["what"].to_string())));

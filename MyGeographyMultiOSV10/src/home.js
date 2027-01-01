@@ -47,7 +47,7 @@ function quick(app) {
     tile('sources', 'layers', L('지도 출처', 'Map sources'), L(`${app.sources.length}가지 자료`, `${app.sources.length} sources`)),
     tile('keys', 'shortcuts', L('단축키', 'Shortcuts'), L('F1 로도 봅니다', 'F1 shows them too')),
     tile('language', 'webaddress', L('English', '한국어'), L('화면 언어 바꾸기', 'Change the language')),
-    tile('nexttheme', 'palette', L('다음 테마', 'Next theme'), L('색을 바꿔 봅니다', 'Try other colours')),
+    tile('ai', 'ai', L('AI로 만들기', 'Make it with AI'), L('말로 쓰면 3D로', 'Words become 3D')),
     desk.desktop ? tile('win-close', 'winclose', L('끝내기', 'Quit'), L('프로그램을 닫습니다', 'Close the program')) : tile('about', 'info', L('프로그램 정보', 'About'), L('버전과 만든이', 'Version and author')),
   ].join('')}</div>`;
 }

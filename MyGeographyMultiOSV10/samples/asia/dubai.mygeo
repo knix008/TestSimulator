@@ -1,0 +1,128 @@
+{
+ "format": "mygeo",
+ "version": 1,
+ "name": "두바이",
+ "region": {
+  "lon": 55.274,
+  "lat": 25.197,
+  "w": 4000,
+  "h": 4000
+ },
+ "map": "esri-imagery",
+ "overlays": [],
+ "height": "terrarium",
+ "date": "2027-01-20",
+ "minutes": 960,
+ "zone": "",
+ "camera": {
+  "x": 0,
+  "y": 0,
+  "turn": 30,
+  "tilt": 20,
+  "far": 0.45
+ },
+ "marks": [
+  {
+   "id": "m1",
+   "lon": 55.27574,
+   "lat": 25.20363,
+   "name": "가장 높은 곳",
+   "en": "Highest point",
+   "color": "#e0362c"
+  }
+ ],
+ "shapes": [
+  {
+   "id": "s1",
+   "kind": "line",
+   "name": "가운데에서 가장 높은 곳까지",
+   "en": "From the middle to the highest point",
+   "color": "#e8820c",
+   "points": [
+    [55.274, 25.197],
+    [55.27574, 25.20363]
+   ]
+  },
+  {
+   "id": "s2",
+   "kind": "area",
+   "name": "가운데 0.25 km²",
+   "en": "0.25 km² in the middle",
+   "color": "#2f8f4a",
+   "points": [
+    [55.27152, 25.19474],
+    [55.27648, 25.19474],
+    [55.27648, 25.19926],
+    [55.27152, 25.19926]
+   ]
+  }
+ ],
+ "ways": [],
+ "views": [
+  {
+   "id": "v1",
+   "name": "아침",
+   "en": "Morning",
+   "camera": {
+    "x": 0,
+    "y": 0,
+    "turn": 30,
+    "tilt": 20,
+    "far": 0.45
+   },
+   "date": "2027-01-20",
+   "minutes": 516
+  },
+  {
+   "id": "v2",
+   "name": "저녁, 반대쪽에서",
+   "en": "Evening, from the other side",
+   "camera": {
+    "x": 0,
+    "y": 0,
+    "turn": 210,
+    "tilt": 20,
+    "far": 0.45
+   },
+   "date": "2027-01-20",
+   "minutes": 999
+  },
+  {
+   "id": "v3",
+   "name": "위에서",
+   "en": "From above",
+   "camera": {
+    "x": 0,
+    "y": 0,
+    "turn": 0,
+    "tilt": 84,
+    "far": 1.45
+   },
+   "date": "2027-01-20",
+   "minutes": 720
+  }
+ ],
+ "ground": "real",
+ "relief": [],
+ "buildings": [],
+ "en": "Dubai",
+ "look": {
+  "mode": "map",
+  "up": 1,
+  "shade": 100,
+  "shadows": true,
+  "contours": false,
+  "step": 0,
+  "grid": false,
+  "edges": true,
+  "block": true,
+  "sky": true,
+  "haze": 15,
+  "water": true,
+  "level": 0,
+  "town": true,
+  "skin": true,
+  "names": true,
+  "compass": true
+ }
+}

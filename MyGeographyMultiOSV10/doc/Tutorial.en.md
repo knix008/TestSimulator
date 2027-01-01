@@ -81,7 +81,7 @@ Press **Both** to see map and 3D together. `Ctrl+S` saves a `.mygeo` file with t
 
 ## More to try
 
-- Open some of the 40 examples on the start page. In Haeundae or Manhattan the shadows of the buildings move with the time.
+- Open some of the 65 examples on the start page. In Haeundae or Manhattan the shadows of the buildings move with the time.
 - Drop a GPX file of a walk onto the window. The track is drawn over the land and its section appears.
 - `File → STL for 3D printing` makes a model of the mountain.
 

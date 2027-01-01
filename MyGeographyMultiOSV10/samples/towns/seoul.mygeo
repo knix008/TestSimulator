@@ -18,8 +18,8 @@
   "x": 0,
   "y": 0,
   "turn": 340,
-  "tilt": 38,
-  "far": 1.25
+  "tilt": 25,
+  "far": 0.45
  },
  "marks": [
   {
@@ -67,8 +67,8 @@
     "x": 0,
     "y": 0,
     "turn": 340,
-    "tilt": 38,
-    "far": 1.25
+    "tilt": 25,
+    "far": 0.45
    },
    "date": "2027-04-15",
    "minutes": 448
@@ -81,8 +81,8 @@
     "x": 0,
     "y": 0,
     "turn": 160,
-    "tilt": 38,
-    "far": 1.25
+    "tilt": 25,
+    "far": 0.45
    },
    "date": "2027-04-15",
    "minutes": 1072
@@ -102,6 +102,9 @@
    "minutes": 720
   }
  ],
+ "ground": "real",
+ "relief": [],
+ "buildings": [],
  "en": "Central Seoul",
  "look": {
   "mode": "map",
@@ -118,6 +121,7 @@
   "water": true,
   "level": 0,
   "town": true,
+  "skin": true,
   "names": true,
   "compass": true
  }

@@ -7,14 +7,16 @@ MyGeography turns maps into 3D. Choose any place on earth: the program fetches i
 ## What it does
 
 - **Maps of many sites:** 23 base maps (18 without a key), 6 overlays and 5 sources of heights are built in, and you can add your own tile servers.
-- **3D land:** up to 2049 × 2049 points, with the map, height colours, steepness, slope direction or hours of sun on it, buildings with their heights, and names of places and peaks.
+- **3D with AI:** say what you would like, and a model of your choice plans the place, land, buildings and light. Ollama, Claude, OpenAI, Gemini, Grok, Mistral, DeepSeek, OpenRouter and compatible servers.
+- **Your own buildings and land,** on real or empty ground.
+- **3D land:** up to 2049 × 2049 points, with the map, height colours, steepness, slope direction or hours of sun on it, buildings with their heights, windows and roofs, and names of places and peaks.
 - **Scale and rulers:** rulers, a scale bar, grids of distance, latitude and longitude, and scales along the edges of the 3D block. Metres or feet.
 - **The sun:** height and direction for any place, date and hour; sunrise, sunset and twilight; the day as a film; a map of sun hours.
 - **Shading and shadows:** land and buildings cast shadows by their true heights, on the map as well as in 3D.
 - **Measuring:** distances on the map and along the ground, areas, cut and fill, sections, and what can be seen from a point.
 - **Files:** GPX, KML, GeoJSON, GeoTIFF, HGT and ASC come in; STL for 3D printers, GLB, OBJ, GeoTIFF, ASC, PNG, DXF, GeoJSON and CSV go out.
 - **Printing to scale** in a window of its own.
-- **40 example maps** in `samples/`, shown with pictures on the start page; a tutorial inside the program, documents in Korean and English, 40 themes.
+- **65 example maps,** 33 of them cities, in `samples/`, shown with pictures on the start page; a tutorial inside the program, documents in Korean and English, 40 themes.
 
 Read next: the [user's guide](USERSGUIDE.md), the [tutorial](doc/Tutorial.en.md), and [how it is built](ARCHITECTURE.md).
 
@@ -27,6 +29,9 @@ Read next: the [user's guide](USERSGUIDE.md), the [tutorial](doc/Tutorial.en.md)
 - **Every service has its own terms.** Read them before you publish or sell pictures, or send many users to a service.
 - **Only Windows has been built and tested.** The code and settings for macOS and Linux are there; their installers have to be built on those systems.
 - **The program is not signed.** Windows may warn before the first start.
+
+- **Walls are drawn, not photographed.** Windows and storeys follow from the size of a building. GLB and OBJ files have plain buildings.
+- **AI services that need a key have been tried only against a stand-in,** because no keys were available. Ollama was tried for real. What an AI builds is imagined.
 
 ## Requirements
 
@@ -58,6 +63,6 @@ They call `cargo xtask`, which also has `samples [ids]` for the example maps, `p
 | `crates/geoserver` | the web server with the page inside |
 | `src`, `index.html`, `guide.html`, `print.html` | the page |
 | `src-tauri` | the desktop program |
-| `samples` | the 40 example maps, [listed here](samples/README.md) |
+| `samples` | the 65 example maps, [listed here](samples/README.md) |
 | `assets`, `doc` | pictures and documents |
 | `test`, `xtask` | tests and the project tool |

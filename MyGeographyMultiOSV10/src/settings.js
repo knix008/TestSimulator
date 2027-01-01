@@ -9,6 +9,7 @@ import { SIZES } from './panels.js';
 import { CARDS, SITES, LIGHTS, PLACES } from './home.js';
 import { TOOLS, DETAILS, keyOf } from './tools.js';
 import { desktop, invoke } from './desktop.js';
+import * as ai from './ai.js';
 
 const KEY = 'mygeography.settings';
 export const FIRST = {
@@ -19,6 +20,7 @@ export const FIRST = {
   detail: 'fine', sharp: 2, fov: 40, turnSpeed: 100, zoomSpeed: 100, still: false, most: 40,
   map: 'esri-imagery', height: 'terrarium', view: 'split', size: 10, clock: 'noon',
   keys: {}, service: {}, own: [], store: 500,
+  models: [{ id: 'local', kind: 'ollama', name: 'Ollama', url: 'http://127.0.0.1:11434', key: '', model: '' }], model: '',
   left: true, right: true, bottom: true, leftWide: SIZES.left.usual, rightWide: SIZES.right.usual, tall: SIZES.bottom.usual, share: SIZES.middle.usual, tutorialDone: false,
 };
 export const save = (s) => localStorage.setItem(KEY, JSON.stringify(s));
@@ -28,7 +30,7 @@ export function load() {
   // After an installation the looks start afresh, in the language chosen there; keys and sources stay.
   const now = window.__INSTALLED__;
   if (now && now.reset !== s.installed) {
-    s = { ...structuredClone(FIRST), service: s.service, own: s.own, tutorialDone: s.tutorialDone, installed: now.reset };
+    s = { ...structuredClone(FIRST), service: s.service, own: s.own, models: s.models, model: s.model, tutorialDone: s.tutorialDone, installed: now.reset };
     if (now.language) s.language = now.language;
     save(s);
   }
@@ -104,6 +106,7 @@ const tabs = (app) => [
     ['size', 'size', '영역의 한 변', 'Side of the area', 'number', [1, 200, 1, 'km']],
     ['clock', 'clock', '처음 시각', 'Time of day', 'pick', [['noon', '오후 3시', '3 p.m.'], ['now', '지금', 'Now']]],
   ]],
+  ['ai', 'ai', 'AI 연결', 'AI connection', null],
   ['service', 'key', '지도 서비스', 'Map services', null],
   ['keys', 'shortcuts', '단축키', 'Shortcuts', null],
   ...(desktop ? [['store', 'server', '저장된 지도', 'Kept tiles', null]] : []),
@@ -114,6 +117,8 @@ export async function settings(app, first = 'general') {
   const patch = structuredClone({ ...app.s });
   const all = tabs(app);
   let store = null;
+  const found = {};
+  let at = Math.max(0, patch.models.findIndex((m) => m.id === patch.model));
   const row = ([k, g, ko, en, kind, o]) => {
     const v = patch[k];
     const set = `data-set="${k}" aria-label="${esc(L(ko, en))}"`;
@@ -125,9 +130,15 @@ export async function settings(app, first = 'general') {
   };
   const keys = () => `<div class="key-list">${TOOLS.map(([id, g, ko, en]) => `<label>${icon(g)}<span>${L(ko, en)}</span><input data-tool-key="${id}" maxlength="1" value="${esc(keyOf(patch, id))}" aria-label="${L(ko, en)}"></label>`).join('')}</div><p class="note">${icon('info')}<span>${L('칸을 누르고 글자 하나를 치세요. 비우면 단축키가 없습니다. 같은 글자를 쓰던 도구에서는 빠집니다.', 'Click a field and type a letter. Empty means no key. A letter leaves the tool that had it before.')}</span></p>`;
   const service = () => `${SERVICES.map(([id, name, url]) => `<label class="set key">${icon('key')}<span><b>${name}</b> <small>${app.sources.filter((x) => x.key === id).map((x) => nameOf(x)).join(', ')}</small></span><span class="pair"><input type="password" data-service="${id}" value="${esc(patch.service[id] ?? '')}" autocomplete="off" placeholder="${L('키를 붙여 넣으세요', 'Paste the key')}" aria-label="${name}"><button type="button" class="btn" data-link="${url}">${icon('link')}<span>${L('키 받기', 'Get a key')}</span></button></span></label>`).join('')}<div class="own"><h3>${icon('map')}<span>${L('내가 더한 지도', 'Maps I added')}</span><small>${patch.own.length}</small></h3>${patch.own.map((x, i) => `<div class="own-one">${icon(x.icon)}<b>${esc(x.ko)}</b><small>${esc(x.url)}</small><button type="button" class="btn bare" data-drop-own="${i}" title="${L('지우기', 'Delete')}" aria-label="${L('지우기', 'Delete')}">${icon('trash')}</button></div>`).join('') || `<p class="empty">${L('왼쪽 ‘지도’ 패널의 + 로 더합니다.', 'Add one with + in the Maps panel on the left.')}</p>`}</div><p class="note">${icon('info')}<span>${L('키 없이도 지도 18종, 고도 3종을 쓸 수 있습니다. 키는 이 컴퓨터에 암호화하지 않고 보관합니다.', 'Eighteen maps and three height sources work without a key. Keys are kept on this computer, not encrypted.')}</span></p>`;
+  const models = () => {
+    const m = patch.models[at];
+    const s = m && ai.service(m.kind);
+    const f = (k, g, ko, en, more) => `<label class="set">${icon(g)}<span>${L(ko, en)}</span>${more}</label>`;
+    return `<label class="set">${icon('brain')}<span>${L('쓸 모델', 'Model in use')}</span><select data-set="model"><option value="">${L('AI 없이 내장 규칙만', 'Built-in rules, no AI')}</option>${patch.models.filter(ai.ready).map((x) => `<option value="${esc(x.id)}" ${x.id === patch.model ? 'selected' : ''}>${esc(`${x.name} · ${x.model}`)}</option>`).join('')}</select></label><div class="ai-pane"><div class="ai-list">${patch.models.map((x, i) => `<button type="button" class="${i === at ? 'on' : ''}" data-at="${i}"><i class="dot ${ai.ready(x) ? 'set' : ''}"></i><span><b>${esc(x.name || ai.serviceName(ai.service(x.kind)))}</b><small>${esc(ai.ready(x) ? x.model : L('아직 설정하지 않음', 'not set up yet'))}</small></span></button>`).join('')}<button type="button" class="btn" data-more>${icon('plus')}<span>${L('모델 추가', 'Add a model')}</span></button></div>${m ? `<div class="ai-one">${f('kind', 'server', '서비스', 'Service', `<select data-f="kind">${ai.SERVICES.map((x) => `<option value="${x.id}" ${x.id === m.kind ? 'selected' : ''}>${esc(ai.serviceName(x))}</option>`).join('')}</select>`)}${f('name', 'name', '표시 이름', 'Shown name', `<input data-f="name" value="${esc(m.name)}" spellcheck="false">`)}${f('url', 'webaddress', '주소', 'Address', `<input data-f="url" value="${esc(m.url)}" spellcheck="false">`)}${f('key', 'key', '키', 'Key', `<input type="password" data-f="key" value="${esc(m.key)}" autocomplete="off" placeholder="${s.key ? L('키를 붙여 넣으세요', 'Paste the key') : L('없어도 됩니다', 'not needed')}">`)}${f('model', 'ai', '모델', 'Model', `<input data-f="model" list="found-models" value="${esc(m.model)}" spellcheck="false" placeholder="${L('연결 확인 뒤 고르세요', 'test, then choose')}"><datalist id="found-models">${(found[m.id] ?? []).map((x) => `<option value="${esc(x)}">`).join('')}</datalist>`)}<div class="pair even"><button type="button" class="btn" data-test>${icon('link')}<span>${L('연결 확인', 'Test')}</span></button><button type="button" class="btn" data-del>${icon('trash')}<span>${L('지우기', 'Delete')}</span></button></div><p class="result" data-r></p></div>` : ''}</div><p class="note">${icon('info')}<span>${L('설정을 마친 모델만 도구 모음에 나옵니다. 요청은 고른 서비스로만 보내고, 키는 이 컴퓨터에 암호화하지 않고 보관합니다.', 'Only models that are set up appear in the toolbar. Wishes go to the chosen service only; keys are kept on this computer, not encrypted.')}</span></p>`;
+  };
   const kept = () => `<label class="set">${icon('server')}<span>${L('받은 지도를 보관할 공간', 'Room for tiles')}</span><input type="number" data-set="store" min="50" max="20000" step="50" data-unit="MB" value="${patch.store}" aria-label="${L('받은 지도를 보관할 공간', 'Room for tiles')}"></label><div class="set">${icon('bars')}<span>${L('지금 쓰는 공간', 'In use now')}</span><b data-store class="n">${store ?? '…'}</b></div><div class="set">${icon('broom')}<span>${L('받은 지도 비우기', 'Throw the tiles away')}</span><button type="button" class="btn" data-empty>${icon('trash')}<span>${L('비우기', 'Empty')}</span></button></div><p class="note">${icon('info')}<span>${L('한 번 받은 지도와 고도는 30일 동안 보관해 인터넷 없이도 다시 봅니다.', 'Maps and heights are kept for 30 days and can be seen again without a connection.')}</span></p>`;
   const columns = (rows, heads) => { let n = 0; return `<div class="halves">${heads.map(([g, ko, en, many]) => `<section><h3>${icon(g)}<span>${L(ko, en)}</span></h3>${rows.slice(n, n += many).map(row).join('')}</section>`).join('')}</div>`; };
-  const body = () => { const [, , , , rows, heads] = all.find((t) => t[0] === tab); return `<nav class="side-tabs">${all.map(([id, g, k, e]) => `<button type="button" class="${id === tab ? 'on' : ''}" data-tab="${id}">${icon(g)}<span>${L(k, e)}</span></button>`).join('')}</nav><div class="sets">${heads ? columns(rows, heads) : rows ? rows.map(row).join('') : { keys, service, store: kept }[tab]()}</div>`; };
+  const body = () => { const [, , , , rows, heads] = all.find((t) => t[0] === tab); return `<nav class="side-tabs">${all.map(([id, g, k, e]) => `<button type="button" class="${id === tab ? 'on' : ''}" data-tab="${id}">${icon(g)}<span>${L(k, e)}</span></button>`).join('')}</nav><div class="sets">${heads ? columns(rows, heads) : rows ? rows.map(row).join('') : { keys, service, ai: models, store: kept }[tab]()}</div>`; };
   const r = await dialog({
     id: 'settings', icon: 'gear', title: L('설정', 'Settings'), width: 980, body: `<div class="settings" data-pane>${body()}</div>`,
     buttons: [['reset', 'reset', L('이 탭을 기본값으로', 'Restore this tab')], ['cancel', 'close', L('취소', 'Cancel')], ['ok', 'check', L('저장', 'Save'), true]],
@@ -135,7 +146,8 @@ export async function settings(app, first = 'general') {
       if (b !== 'reset') return true;
       // Only what the open tab shows goes back.
       const rows = all.find((t) => t[0] === tab)[4];
-      for (const k of rows ? rows.map((x) => x[0]) : { keys: ['keys'], service: ['service'], store: ['store'] }[tab]) patch[k] = structuredClone(FIRST[k]);
+      for (const k of rows ? rows.map((x) => x[0]) : { keys: ['keys'], service: ['service'], ai: ['models', 'model'], store: ['store'] }[tab]) patch[k] = structuredClone(FIRST[k]);
+      at = 0;
       box.edited = true;
       box.redraw();
       return false;
@@ -144,10 +156,13 @@ export async function settings(app, first = 'general') {
       const pane = $('[data-pane]', box);
       const room = async () => { if (!desktop) return; const i = await invoke('store_info'); store = `${num(i.bytes / 1e6, 1)} MB · ${num(i.files)}`; const e = $('[data-store]', pane); if (e) e.textContent = store; };
       const draw = () => { pane.innerHTML = body(); if (tab === 'store') room(); };
+      // The list beside the fields follows; the fields stay, as the next one may have the cursor by now.
+      const told = () => { const fresh = document.createElement('div'); fresh.innerHTML = models(); for (const s of ['.ai-list', '[data-set=model]']) $(s, pane).innerHTML = $(s, fresh).innerHTML; };
       box.redraw = draw;
       if (tab === 'store') room();
       pane.addEventListener('input', (e) => {
         const d = e.target.dataset;
+        if (d.f) patch.models[at][d.f] = e.target.value.trim();
         if (d.service) patch.service = { ...patch.service, [d.service]: e.target.value.trim() };
         if (d.toolKey) {
           const v = e.target.value.toUpperCase();
@@ -158,19 +173,32 @@ export async function settings(app, first = 'general') {
         }
       });
       pane.addEventListener('focusin', (e) => { if (e.target.dataset.toolKey) e.target.select(); });
-      pane.addEventListener('change', (e) => { const t = e.target; const k = t.dataset.set; if (k) patch[k] = t.type === 'checkbox' ? t.checked : t.type === 'number' ? Math.min(Number(t.max), Math.max(Number(t.min), Number(t.value) || Number(t.min))) : ['sharp', 'fontWeight'].includes(k) ? Number(t.value) : t.value; });
+      pane.addEventListener('change', (e) => { const t = e.target; const k = t.dataset.set; if (t.dataset.f === 'kind') { const x = ai.service(t.value); Object.assign(patch.models[at], { name: x.name || L('내 서버', 'My server'), url: x.url, model: x.model, key: '' }); draw(); } else if (t.dataset.f) told(); if (k) patch[k] = t.type === 'checkbox' ? t.checked : t.type === 'number' ? Math.min(Number(t.max), Math.max(Number(t.min), Number(t.value) || Number(t.min))) : ['sharp', 'fontWeight'].includes(k) ? Number(t.value) : t.value; });
       pane.addEventListener('click', async (e) => {
         const d = e.target.closest('button')?.dataset;
         if (!d) return;
         if (d.tab) { tab = d.tab; draw(); }
         if (d.lang) { box.edited = true; patch.language = d.lang; draw(); }
         if (d.link) app.web(d.link);
+        if (d.at) { at = Number(d.at); draw(); }
+        if ('more' in d) { box.edited = true; patch.models.push({ id: `m${Date.now().toString(36)}`, kind: 'anthropic', name: 'Anthropic', url: ai.service('anthropic').url, key: '', model: ai.service('anthropic').model }); at = patch.models.length - 1; draw(); }
+        if ('del' in d) { box.edited = true; patch.models.splice(at, 1); at = Math.max(0, at - 1); draw(); }
+        if ('test' in d) {
+          const m = patch.models[at]; const out = $('[data-r]', pane); out.className = 'result'; out.textContent = L('확인하는 중…', 'Testing…');
+          let good = false; let words;
+          try { found[m.id] = await ai.models(m, AbortSignal.timeout(15000)); good = true; box.edited = true; if (!m.model && found[m.id].length) [m.model] = found[m.id]; words = L(`연결되었습니다. 모델 ${found[m.id].length}개를 찾았습니다.`, `Connected. ${found[m.id].length} models found.`); } catch (x) { words = ['AbortError', 'TimeoutError'].includes(x.name) ? L('제때 답이 없습니다.', 'No answer in time.') : problem(x); }
+          if (!box.isConnected || tab !== 'ai' || patch.models[at] !== m) return;
+          draw(); const p = $('[data-r]', pane); p.textContent = words; p.className = `result ${good ? 'good' : 'bad'}`;
+        }
         if (d.dropOwn) { box.edited = true; patch.own.splice(Number(d.dropOwn), 1); draw(); }
         if ('empty' in d) { await invoke('store_clear'); room(); }
       });
     },
   });
   if (r !== 'ok') return;
+  // A model that was just set up is the one the user wants, if none was in use and none was before.
+  const had = app.s.models.some(ai.ready);
+  if (!patch.models.some((m) => m.id === patch.model && ai.ready(m))) patch.model = had && !patch.model ? '' : patch.models.find(ai.ready)?.id ?? '';
   const tongue = patch.language !== lang();
   app.keep(patch);
   app.applied(tongue);

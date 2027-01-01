@@ -18,8 +18,8 @@
   "x": 0,
   "y": 0,
   "turn": 320,
-  "tilt": 38,
-  "far": 1.25
+  "tilt": 25,
+  "far": 0.45
  },
  "marks": [
   {
@@ -67,8 +67,8 @@
     "x": 0,
     "y": 0,
     "turn": 320,
-    "tilt": 38,
-    "far": 1.25
+    "tilt": 25,
+    "far": 0.45
    },
    "date": "2027-03-28",
    "minutes": 424
@@ -81,8 +81,8 @@
     "x": 0,
     "y": 0,
     "turn": 140,
-    "tilt": 38,
-    "far": 1.25
+    "tilt": 25,
+    "far": 0.45
    },
    "date": "2027-03-28",
    "minutes": 1004
@@ -102,6 +102,9 @@
    "minutes": 720
   }
  ],
+ "ground": "real",
+ "relief": [],
+ "buildings": [],
  "en": "Tokyo",
  "look": {
   "mode": "map",
@@ -118,6 +121,7 @@
   "water": true,
   "level": 0,
   "town": true,
+  "skin": true,
   "names": true,
   "compass": true
  }

@@ -1,0 +1,128 @@
+{
+ "format": "mygeo",
+ "version": 1,
+ "name": "프라하",
+ "region": {
+  "lon": 14.412,
+  "lat": 50.088,
+  "w": 3600,
+  "h": 3600
+ },
+ "map": "esri-imagery",
+ "overlays": [],
+ "height": "terrarium",
+ "date": "2027-05-01",
+ "minutes": 1100,
+ "zone": "",
+ "camera": {
+  "x": 0,
+  "y": 0,
+  "turn": 300,
+  "tilt": 27,
+  "far": 0.45
+ },
+ "marks": [
+  {
+   "id": "m1",
+   "lon": 14.38685,
+   "lat": 50.08054,
+   "name": "가장 높은 곳",
+   "en": "Highest point",
+   "color": "#e0362c"
+  }
+ ],
+ "shapes": [
+  {
+   "id": "s1",
+   "kind": "line",
+   "name": "가운데에서 가장 높은 곳까지",
+   "en": "From the middle to the highest point",
+   "color": "#e8820c",
+   "points": [
+    [14.412, 50.088],
+    [14.38685, 50.08054]
+   ]
+  },
+  {
+   "id": "s2",
+   "kind": "area",
+   "name": "가운데 0.25 km²",
+   "en": "0.25 km² in the middle",
+   "color": "#2f8f4a",
+   "points": [
+    [14.40851, 50.08575],
+    [14.41549, 50.08575],
+    [14.41549, 50.09025],
+    [14.40851, 50.09025]
+   ]
+  }
+ ],
+ "ways": [],
+ "views": [
+  {
+   "id": "v1",
+   "name": "아침",
+   "en": "Morning",
+   "camera": {
+    "x": 0,
+    "y": 0,
+    "turn": 300,
+    "tilt": 27,
+    "far": 0.45
+   },
+   "date": "2027-05-01",
+   "minutes": 429
+  },
+  {
+   "id": "v2",
+   "name": "저녁, 반대쪽에서",
+   "en": "Evening, from the other side",
+   "camera": {
+    "x": 0,
+    "y": 0,
+    "turn": 120,
+    "tilt": 27,
+    "far": 0.45
+   },
+   "date": "2027-05-01",
+   "minutes": 1146
+  },
+  {
+   "id": "v3",
+   "name": "위에서",
+   "en": "From above",
+   "camera": {
+    "x": 0,
+    "y": 0,
+    "turn": 0,
+    "tilt": 84,
+    "far": 1.45
+   },
+   "date": "2027-05-01",
+   "minutes": 720
+  }
+ ],
+ "ground": "real",
+ "relief": [],
+ "buildings": [],
+ "en": "Prague",
+ "look": {
+  "mode": "map",
+  "up": 1,
+  "shade": 100,
+  "shadows": true,
+  "contours": false,
+  "step": 0,
+  "grid": false,
+  "edges": true,
+  "block": true,
+  "sky": true,
+  "haze": 15,
+  "water": true,
+  "level": 0,
+  "town": true,
+  "skin": true,
+  "names": true,
+  "compass": true
+ }
+}

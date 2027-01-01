@@ -101,6 +101,9 @@
    "minutes": 720
   }
  ],
+ "ground": "real",
+ "relief": [],
+ "buildings": [],
  "en": "K2",
  "look": {
   "mode": "map",
@@ -117,6 +120,7 @@
   "water": true,
   "level": 0,
   "town": true,
+  "skin": true,
   "names": true,
   "compass": true
  }

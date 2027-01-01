@@ -102,26 +102,93 @@ void main() {
   o = vec4(film(c, vP), (vN.z > 0.5 ? mix(0.45, 0.88, k) : 0.55) * shore);
 }`;
 const TOWN = `#version 300 es
-precision highp float; layout(location=0) in vec4 a; layout(location=1) in vec3 b; uniform mat4 uM; uniform float uUp, uInv, uScale; uniform vec2 uHalf; out vec3 vP; out vec3 vN; out float vA; out vec2 vUv; out vec3 vC;
+precision highp float; layout(location=0) in vec4 a; layout(location=1) in vec3 b; layout(location=2) in vec4 c; uniform mat4 uM; uniform float uUp, uInv, uScale; uniform vec2 uHalf;
+out vec3 vP; out vec3 vN; out float vA; out vec2 vUv, vMap; out float vU; flat out vec3 vC, vS;
 void main() {
   vP = vec3(a.xy * uInv, (a.z * uUp + a.w) * uInv);
   vN = b.xy == vec2(0.0) ? vec3(0.0, 0.0, 1.0) : vec3(b.xy, 0.0);
-  vA = a.w;
+  vA = a.w; vU = c.x; vS = c.yzw;
   // A wall asks for the shadow a step before it, where no house stands.
   vec2 p = (a.xy + b.xy * uScale) * uInv;
   vUv = vec2(p.x / uHalf.x * 0.5 + 0.5, 0.5 - p.y / uHalf.y * 0.5);
+  vMap = vec2(a.x * uInv / uHalf.x * 0.5 + 0.5, 0.5 - a.y * uInv / uHalf.y * 0.5);
   vC = vec3(floor(b.z / 65536.0), mod(floor(b.z / 256.0), 256.0), mod(b.z, 256.0)) / 255.0;
   gl_Position = uM * vec4(vP, 1.0);
 }`;
+/** Roofs wear the photo from above. No map has pictures of walls: storeys and windows are drawn to fit
+ *  the size of each wall. All edges are averaged over the pixel, so that nothing flickers from afar. */
 const TOWN_F = `#version 300 es
-precision highp float; precision highp sampler2D; in vec3 vP; in vec3 vN; in float vA; in vec2 vUv; in vec3 vC; out vec4 o; uniform sampler2D uDark; uniform float uSoft, uNight;
+precision highp float; precision highp int; precision highp sampler2D; in vec3 vP; in vec3 vN; in float vA; in vec2 vUv, vMap; in float vU; flat in vec3 vC, vS; out vec4 o;
+uniform sampler2D uDark, uMap; uniform float uSoft, uNight, uSkin, uPhoto;
 ${LIGHT}
+float hash(vec2 p) { p = fract(p * vec2(0.1031, 0.1097)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x * 7.13); }
+float part(float x, float a, float b) { return floor(x) * (b - a) + clamp(fract(x) - a, 0.0, b - a); }
+/** How much of a pixel, w wide, lies between a and b of each whole step of x. */
+float bars(float x, float a, float b, float w) { w = max(w, 0.0005); return clamp((part(x + w * 0.5, a, b) - part(x - w * 0.5, a, b)) / w, 0.0, 1.0); }
+vec3 pick(int kind, float r) {
+  int i = int(r * 6.0);
+  if (kind == 0) return vec3[6](vec3(.74, .52, .40), vec3(.90, .85, .74), vec3(.93, .92, .89), vec3(.74, .72, .68), vec3(.84, .70, .52), vec3(.66, .44, .36))[i];
+  if (kind == 1) return vec3[6](vec3(.70, .47, .37), vec3(.88, .82, .71), vec3(.80, .78, .74), vec3(.64, .60, .56), vec3(.90, .88, .84), vec3(.77, .62, .48))[i];
+  if (kind == 2) return vec3[6](vec3(.91, .88, .82), vec3(.86, .80, .70), vec3(.80, .83, .85), vec3(.90, .81, .70), vec3(.84, .86, .82), vec3(.78, .72, .67))[i];
+  if (kind == 3) return vec3[6](vec3(.74, .76, .78), vec3(.70, .63, .56), vec3(.60, .64, .68), vec3(.84, .78, .69), vec3(.52, .55, .59), vec3(.80, .80, .78))[i];
+  if (kind == 4) return vec3[6](vec3(.38, .53, .64), vec3(.30, .43, .54), vec3(.42, .57, .59), vec3(.25, .33, .42), vec3(.50, .61, .68), vec3(.36, .46, .48))[i];
+  return vec3[6](vec3(.80, .81, .81), vec3(.68, .72, .76), vec3(.86, .83, .76), vec3(.62, .64, .65), vec3(.76, .70, .62), vec3(.88, .88, .87))[i];
+}
 void main() {
   float sun = 1.0 - smoothstep(-uSoft, uSoft, texture(uDark, vUv).r - vA);
-  vec3 c = lin(vC) * (vN.z > 0.5 ? 1.0 : 0.82 + 0.1 * step(0.5, fract(vA / 3.4)));
-  float open = vN.z > 0.5 ? 1.0 : 0.55 + 0.45 * clamp(vA / 25.0, 0.0, 1.0);
-  c = lit(c, normalize(vN), sun, open);
-  if (uNight > 0.0 && vN.z < 0.5) { vec2 w = floor(vec2(dot(vP.xy, vec2(vN.y, -vN.x)) * 1400.0, vA / 3.4)); float r = fract(sin(dot(w, vec2(12.9898, 78.233))) * 43758.5453); c += vec3(1.0, 0.72, 0.35) * step(0.62, r) * uNight * 0.55; }
+  bool roof = vN.z > 0.5; vec3 n = normalize(vN);
+  float own = mod(vS.z, 10.0); int kind = int(own); float r = fract(own) / 0.99;
+  float open = roof ? 1.0 : 0.55 + 0.45 * clamp(vA / 25.0, 0.0, 1.0);
+  if (uSkin < 0.5) { o = vec4(film(lit(lin(vC) * (roof ? 1.0 : 0.85), n, sun, open), vP), 1.0); return; }
+  float grey0 = dot(vC, vec3(0.3, 0.6, 0.1)); vec3 wall = lin(vS.z > 19.5 ? vC : vS.z > 9.5 ? mix(vec3(grey0), vC, 0.55) : pick(kind, fract(r * 7.31)) * (0.92 + 0.14 * fract(r * 23.7)));
+  if (roof) {
+    vec3 flatRoof = mix(lin(vec3(0.62, 0.61, 0.58)), wall, 0.35) * (0.8 + 0.3 * fract(r * 41.3));
+    vec3 c = uPhoto > 0.5 && vS.z < 19.5 ? lin(texture(uMap, vMap).rgb) * 1.12 + 0.01 : flatRoof;
+    o = vec4(film(lit(c, n, sun, open), vP), 1.0); return;
+  }
+  float len = vS.x, top = vS.y;
+  // Storeys and bays come out even on every wall.
+  float high = kind == 5 ? 6.0 : kind == 2 ? 2.9 : kind > 2 ? 3.9 : 3.1; float broad = kind == 5 ? 7.0 : kind == 4 ? 1.7 : kind == 3 ? 2.9 : kind == 2 ? 3.6 : 3.0;
+  float floors = max(1.0, floor(top / high + 0.5)), bays = max(1.0, floor(len / broad + 0.5));
+  float y = (top - vA) / top * floors, x = vU / max(len, 0.01) * bays;
+  float wx = fwidth(x) * 0.8, wy = fwidth(y) * 0.8;
+  float near = smoothstep(1.2, 0.35, max(wx, wy)); vec2 cell = floor(vec2(x, y)) + floor(own * 977.0);
+  float a = mix(0.5, hash(cell), near), b = mix(0.5, hash(cell + 51.7), near);
+  float ground = (kind == 1 || kind == 3 || kind == 4) && floors > 1.5 ? smoothstep(-0.5 * wy, 0.5 * wy, y - floors + 1.0) : 0.0;
+  float glass; vec3 c = wall;
+  float ends = smoothstep(0.9, 0.5, min(vU, len - vU)) * step(6.0, len);
+  if (kind == 4) {
+    // A curtain of glass: thin posts, a band at each floor, darker storeys for machines.
+    glass = bars(x, 0.05, 0.95, wx) * bars(y, 0.16, 1.0, wy);
+    c = wall * 1.5 + 0.06; float plant = step(hash(vec2(floor(y / 14.0), own * 91.0)), 0.5) * bars(y / 14.0, 0.0, 0.085, wy / 14.0) * step(14.0, floors); glass *= 1.0 - plant; c *= 1.0 - 0.55 * plant;
+  } else if (kind == 3) {
+    glass = (r > 0.5 ? 1.0 : bars(x, 0.14, 0.86, wx)) * bars(y, 0.30, 0.86, wy) * (1.0 - ends);
+    c *= 1.0 - 0.10 * bars(x / 4.0, 0.0, 0.06, wx / 4.0);
+  } else if (kind == 2) {
+    // Flats: every second bay a balcony, in shade behind its slab.
+    float balcony = bars(x * 0.5, 0.5, 1.0, wx * 0.5);
+    glass = mix(bars(x, 0.26, 0.74, wx) * bars(y, 0.30, 0.72, wy), bars(x, 0.06, 0.94, wx) * bars(y, 0.20, 0.64, wy), balcony) * (1.0 - ends);
+    c *= 1.0 - 0.16 * balcony; c = mix(c, c * 1.22, bars(y, 0.88, 1.0, wy) * balcony);
+  } else if (kind == 5) { glass = bars(x, 0.10, 0.90, wx) * bars(y, 0.22, 0.48, wy); c *= 0.93 + 0.07 * bars(vU * 0.8, 0.0, 0.5, fwidth(vU) * 0.8); }
+  else glass = bars(x, 0.30, 0.72, wx) * bars(y, 0.30, 0.74, wy);
+  if (len < 1.5) glass = 0.0;
+  // Shop windows and entrances below; a border under the roof.
+  glass = mix(glass, bars(x * 0.5, 0.06, 0.94, wx * 0.5) * step(2.5, len), ground);
+  float rim = (1.0 - smoothstep(0.7, 1.1, top - vA)) * step(7.0, top); glass *= 1.0 - rim; c = mix(c, c * 1.12, rim);
+  c *= 0.95 + 0.08 * hash(floor(vec2(vU, vA) * 0.45) + own) * near;
+  c *= 1.0 - 0.18 * smoothstep(3.0, 0.0, vA);
+  c = lit(c, n, sun, open);
+  // Panes: dark rooms behind a picture of the sky, and the sun in some of them.
+  vec3 v = normalize(uEye - vP), h = reflect(-v, n); float f = 0.10 + 0.72 * pow(1.0 - max(dot(v, n), 0.0), 3.0); if (kind == 4) f = 0.16 + 0.62 * f;
+  vec3 sky = mix(uGroundC, mix(uSkyC * 1.35, uSkyC, clamp(h.z, 0.0, 1.0)), smoothstep(-0.12, 0.10, h.z + (a - 0.5) * 0.10));
+  // The sky in a pane is greyer than the sky, and each tower has glass of its own.
+  float grey = dot(sky, vec3(0.3, 0.5, 0.2)); sky = mix(vec3(grey), sky, 0.45) * (kind == 4 ? mix(vec3(0.82), mix(vec3(0.80, 0.95, 0.96), vec3(1.02, 0.92, 0.78), fract(own * 37.0)), 0.8) * (0.62 + 0.5 * fract(own * 53.0)) : vec3(0.9));
+  vec3 room = (kind == 4 ? wall * 0.34 : vec3(0.030, 0.036, 0.044)) * (0.55 + 0.9 * a) * (uSkyC * open + uSunC * max(dot(n, uSun), 0.0) * sun * 0.7);
+  vec3 pane = mix(room, sky, f) + uSunC * pow(max(dot(h, uSun), 0.0), 90.0) * sun * (0.4 + a);
+  // Lights go on one by one.
+  float much = (kind == 4 ? 0.30 : 0.42) * (0.6 + 0.8 * fract(own * 71.0)); float lamp = uNight * mix(much * 0.8, step(1.0 - much * uNight, b), near);
+  pane += mix(vec3(1.0, 0.66, 0.30), vec3(0.98, 0.94, 0.86), kind > 2 ? 0.5 * a : 0.1 * a) * lamp * (0.45 + 0.4 * a);
+  c = mix(c, pane, glass);
   o = vec4(film(c, vP), 1.0);
 }`;
 /** Lines of an even width on the screen: one box for each piece. */
@@ -301,7 +368,7 @@ export class Painter {
     for (let i = 0; i < n; i++) { d[i * 2] = hours ? hours[i] : 0; d[i * 2 + 1] = seen ? seen[i] / 255 : 1; }
     this.put('heat', ...this.n, g.RG16F, g.RG, g.FLOAT, d, g.LINEAR);
   }
-  town(v, ix) { this.townN = ix.length; if (ix.length) this.buffer('town', v, [4, 3], 0, ix); }
+  town(v, ix) { this.townN = ix.length; if (ix.length) this.buffer('town', v, [4, 3, 4], 0, ix); }
   /** pieces: [x, y, z, x, y, z, r, g, b, a] in shares (z in metres unless `free`). */
   line(name, pieces, { wide = 3, free = false, over = false } = {}) {
     if (!pieces.length) { this.lines.delete(name); return; }

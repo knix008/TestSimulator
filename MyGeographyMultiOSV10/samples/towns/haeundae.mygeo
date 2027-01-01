@@ -18,8 +18,8 @@
   "x": 0,
   "y": 0,
   "turn": 320,
-  "tilt": 38,
-  "far": 1.25
+  "tilt": 21,
+  "far": 0.45
  },
  "marks": [
   {
@@ -67,8 +67,8 @@
     "x": 0,
     "y": 0,
     "turn": 320,
-    "tilt": 38,
-    "far": 1.25
+    "tilt": 21,
+    "far": 0.45
    },
    "date": "2027-08-01",
    "minutes": 422
@@ -81,8 +81,8 @@
     "x": 0,
     "y": 0,
     "turn": 140,
-    "tilt": 38,
-    "far": 1.25
+    "tilt": 21,
+    "far": 0.45
    },
    "date": "2027-08-01",
    "minutes": 1092
@@ -102,6 +102,9 @@
    "minutes": 720
   }
  ],
+ "ground": "real",
+ "relief": [],
+ "buildings": [],
  "en": "Haeundae, Busan",
  "look": {
   "mode": "map",
@@ -118,6 +121,7 @@
   "water": true,
   "level": 0,
   "town": true,
+  "skin": true,
   "names": true,
   "compass": true
  }

@@ -22,6 +22,8 @@ One engine in Rust, one page, two shells around it. The engine knows nothing of 
 | `sun.rs` | where the sun stands, sunrise, sunset, twilight, energy under a clear sky |
 | `shadow.rs` | shadow depth, light of the open sky, hours of sun |
 | `mvt.rs`, `buildings.rs` | vector tiles → houses and names |
+| `build.rs` | buildings and land of the user's own; they join the houses and the grid before light and shadow |
+| `ai.rs` | the form an AI fills in, what it is told, the check of its answer, and the rules that stand in without one |
 | `contour.rs`, `measure.rs` | contours, sections, areas, volumes, what is seen |
 | `import.rs`, `export.rs` | files that come in and go out |
 | `synth.rs` | the 20 made-up lands behind the start page |
@@ -43,6 +45,7 @@ An area is a rectangle in metres around its middle, measured at that latitude. W
 | `net.js` | everything that is fetched; eight at a time |
 | `map2d.js`, `measure.js` | the flat map, rulers, scale bar, grids |
 | `gl.js`, `view3d.js` | shaders and buffers; camera, light, labels, picking |
+| `ai.js`, `wish.js` | asks a service; the window of the wish and the plan carried out |
 | `studies.js`, `panels.js`, `settings.js`, `home.js`, `board.js`, `tutorial.js` | panels, settings, start page, tutorial |
 | `sheets.js`, `print.js`, `paginate.js`, `guide.js` | printing and documents |
 | `backdrop.js`, `themes.js`, `icons.js`, `flags.js`, `ui.js`, `i18n.js` | looks and words |
@@ -51,15 +54,19 @@ There is no bundler: the browser loads the modules as they are.
 
 A land appears in steps: heights, then light, then a coarse map, then the fine map and the houses side by side. Every step asks whether its turn is still the latest, so a new area stops the old one.
 
+**Walls** are drawn by the fragment shader from where a point lies on its wall and the kind, age and tint of the house; nothing is fetched. They fade to one colour where a window is smaller than a pixel. Roofs take the photo of the map from above.
+
+**AI.** The model never draws and never runs commands. It fills in one form (`ai.rs`, as a JSON schema where the service knows them): place, size, light, land and buildings in metres from the middle. The engine clamps every number and leaves out what lies outside; the page looks the place up by name and then builds as if a user had entered it, so undo, saving and editing work the same. A service that refuses the schema is asked again with the form in words.
+
 ## The shells
 
-**Desktop** (`src-tauri`, Tauri 2): `net.rs` fetches tiles outside the browser, so services that refuse foreign web pages work too, and keeps them on the disk up to a limit, oldest out first. `files.rs` reads and writes only files the user chose. `printing.rs` prints a window without a dialog on Windows and uses the system's dialog elsewhere.
+**Desktop** (`src-tauri`, Tauri 2): `net.rs` fetches tiles outside the browser, so services that refuse foreign web pages work too, and keeps them on the disk up to a limit, oldest out first. `ask_service` in `lib.rs` carries questions to an AI for services that refuse web pages. `files.rs` reads and writes only files the user chose. `printing.rs` prints a window without a dialog on Windows and uses the system's dialog elsewhere.
 
 **Web** (`crates/geoserver`): one program with the page inside. Maps come straight from their services to the browser.
 
 ## A .mygeo file
 
-JSON: `format`, `version`, `name`, `region` (`lon`, `lat`, `w`, `h` in metres), `map`, `overlays`, `height`, `date`, `minutes`, `zone`, `look`, `camera`, `marks`, `shapes`, `ways`, `views`. Tiles and heights are not inside; they are fetched again.
+JSON: `format`, `version`, `name`, `region` (`lon`, `lat`, `w`, `h` in metres), `map`, `overlays`, `height`, `date`, `minutes`, `zone`, `look`, `camera`, `marks`, `ground`, `relief`, `buildings`, `shapes`, `ways`, `views`. Tiles and heights are not inside; they are fetched again.
 
 The maps in `samples/` are such files. `cargo xtask samples` makes them from the list in `src/examples.js`, with a mark at the highest point, measures and three views taken from the real heights. Names may have an English twin, `en`, which is shown when the program speaks English.
 

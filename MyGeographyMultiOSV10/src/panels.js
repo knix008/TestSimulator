@@ -117,6 +117,9 @@ function maps(app) {
 }
 const finder = (app) => `<label class="search">${icon('search')}<input type="search" data-find value="${esc(app.asked ?? '')}" placeholder="${L('장소나 좌표, 그리고 Enter', 'Place or coordinates, then Enter')}" aria-label="${L('장소 찾기', 'Find a place')}" spellcheck="false"></label>`;
 export const KINDS = { line: ['measure', '거리', 'Distance'], area: ['area', '면적', 'Area'], cut: ['profile', '단면', 'Section'], sight: ['viewshed', '보이는 범위', 'What is seen'] };
+export const SHAPES = { box: ['네모', 'Box'], round: ['원', 'Round'], hexagon: ['육각', 'Hexagon'], octagon: ['팔각', 'Octagon'], triangle: ['세모', 'Triangle'], l: ['ㄱ자', 'L shape'], u: ['ㄷ자', 'U shape'], cross: ['십자', 'Cross'], ring: ['고리', 'Ring'] };
+export const RELIEF = { hill: ['언덕', 'Hill'], cone: ['뾰족한 산', 'Cone'], crater: ['화산 분화구', 'Crater'], ridge: ['능선', 'Ridge'], plateau: ['대지', 'Plateau'], basin: ['웅덩이', 'Basin'], level: ['평평하게', 'Made level'] };
+const MOST = 40;
 function places(app) {
   const { doc } = app;
   const on = (kind, id) => app.sel?.kind === kind && app.sel.id === id;
@@ -124,6 +127,8 @@ function places(app) {
   return `${found}${title('mark', L('표식', 'Marks'), plus('tool-mark', L('표식 꽂기', 'Place a mark')))}${doc.marks.map((m) => row(`pick-mark-${m.id}`, 'mark', m.name, on('mark', m.id), drop(`drop-mark-${m.id}`))).join('') || empty(L('아직 없습니다.', 'None yet.'))}
     ${title('measure', L('잰 것', 'Measured'), plus('tool-line', L('거리 재기', 'Measure a distance')))}${doc.shapes.map((m) => row(`pick-shape-${m.id}`, KINDS[m.kind][0], m.name, on('shape', m.id), drop(`drop-shape-${m.id}`))).join('') || empty(L('아직 없습니다.', 'None yet.'))}
     ${title('route', L('경로 파일', 'Tracks'), plus('import-ways', L('GPX, KML, GeoJSON 열기', 'Open GPX, KML or GeoJSON')))}${doc.ways.map((m) => row(`pick-way-${m.id}`, 'route', m.name, on('way', m.id), drop(`drop-way-${m.id}`))).join('') || empty('GPX, KML, GeoJSON')}
+    ${title('city', L('세운 건물', 'Put up'), plus('raise-building', L('건물 세우기: 고른 지점이나 영역 가운데에', 'Put up a building: at the chosen point or in the middle')))}${doc.buildings.slice(0, MOST).map((m) => row(`pick-building-${m.id}`, 'city', m.name || L('건물', 'Building'), on('building', m.id), drop(`drop-building-${m.id}`))).join('') || empty(L('아직 없습니다.', 'None yet.'))}${doc.buildings.length > MOST ? empty(L(`그리고 ${doc.buildings.length - MOST}개 더. 지도에서 눌러 고르세요.`, `And ${doc.buildings.length - MOST} more: click them on the map.`)) : ''}
+    ${title('mountain', L('빚은 땅', 'Shaped land'), plus('raise-relief', L('언덕 만들기: 고른 지점이나 영역 가운데에', 'Raise a hill: at the chosen point or in the middle')))}${doc.relief.map((m) => row(`pick-relief-${m.id}`, 'mountain', m.name || L(...RELIEF[m.kind]), on('relief', m.id), drop(`drop-relief-${m.id}`))).join('') || empty(L('아직 없습니다.', 'None yet.'))}
     ${title('camera', L('3D 장면', '3D views'), plus('keepview', L('지금 장면 담아 두기', 'Keep this view')))}${doc.views.map((m) => row(`goview-${m.id}`, 'camera', m.name, false, drop(`drop-view-${m.id}`))).join('') || empty(L('아직 없습니다.', 'None yet.'))}`;
 }
 
@@ -137,8 +142,18 @@ export function right(app) {
   box.innerHTML = `<header class="tabs"><b>${icon('globals')}<span>${L('속성', 'Properties')}</span></b><span class="grow"></span>${fold(app, 'right')}</header><div class="scroll">${chosen(app)}${place(app)}${looks(app)}${facts(app)}</div>`;
   $('.scroll', box).scrollTop = at;
 }
+/** A building or a piece of shaped land. */
+function raised(app, it, kind) {
+  const n = (g, key, min, max, step, unit, ko, en) => field(g, L(ko, en), `<input type="number" data-item="${key}" value="${Math.round(it[key] * 100) / 100}" min="${min}" max="${max}" step="${step}" data-unit="${unit}" aria-label="${L(ko, en)}">`);
+  const pick = (key, list, ko, en, g) => field(g, L(ko, en), `<select data-item="${key}" aria-label="${L(ko, en)}">${Object.entries(list).map(([id, w]) => `<option value="${id}" ${id === it[key] ? 'selected' : ''}>${L(...w)}</option>`).join('')}</select>`);
+  const head = `${title(kind === 'building' ? 'city' : 'mountain', L('고른 것', 'Chosen'), button('unpick', 'close', L('선택 풀기', 'Let go'), { text: false, cls: 'bare' }))}${field('name', L('이름', 'Name'), `<input data-item="name" value="${esc(it.name)}" aria-label="${L('이름', 'Name')}" spellcheck="false">`)}`;
+  const where = n('globe', 'lat', -84, 84, 0.0001, '°', '위도', 'Latitude') + n('degrees', 'lon', -180, 180, 0.0001, '°', '경도', 'Longitude');
+  if (kind === 'building') return `${head}${pick('shape', SHAPES, '모양', 'Shape', 'form')}${field('palette', L('색', 'Colour'), `<input type="color" data-item="color" value="${it.color}" aria-label="${L('색', 'Colour')}">`)}${n('height', 'h', 1, 2000, 5, 'm', '높이', 'Height')}${n('width', 'w', 2, 3000, 5, 'm', '가로', 'Width')}${n('depth', 'd', 2, 3000, 5, 'm', '세로', 'Depth')}${n('offsetz', 'from', 0, 2000, 5, 'm', '바닥 높이', 'Base')}${n('turnby', 'turn', -360, 360, 5, '°', '방향', 'Turned')}${n('mass', 'taper', 0.02, 1.6, 0.1, '×', '위쪽 크기', 'Top size')}${where}`;
+  return `${head}${pick('kind', RELIEF, '종류', 'Kind', 'form')}${n('height', 'h', 0, 9000, 10, 'm', '높이', 'Height')}${n('size', 'r', 10, 200000, 50, 'm', '반지름', 'Radius')}${n('length', 'length', 0, 400000, 100, 'm', '길이', 'Length')}${n('turnby', 'turn', -360, 360, 5, '°', '방향', 'Turned')}${n('wave', 'rough', 0, 1, 0.05, '', '거칠기', 'Roughness')}${where}`;
+}
 function chosen(app) {
   const it = app.chosen();
+  if (it && ['building', 'relief'].includes(app.sel.kind)) return raised(app, it, app.sel.kind);
   if (it) {
     const { kind } = app.sel;
     const r = app.results[it.id];
@@ -155,6 +170,7 @@ function place(app) {
   return `${title('newarea', L('영역', 'Area'), button('area-fit', 'fit', L('지금 보이는 지도를 영역으로', 'Take what the map shows'), { text: false, cls: 'bare' }))}${field('name', L('이름', 'Name'), `<input data-doc="name" value="${esc(app.doc.name)}" aria-label="${L('이름', 'Name')}" spellcheck="false">`)}
     ${field('globe', L('위도', 'Latitude'), number('region.lat', r.lat.toFixed(5), -84, 84, 0.01, '°', L('위도', 'Latitude')))}${field('degrees', L('경도', 'Longitude'), number('region.lon', r.lon.toFixed(5), -180, 180, 0.01, '°', L('경도', 'Longitude')))}
     ${field('width', L('가로', 'Width'), number('region.w', km(r.w), 0.2, 500, 1, 'km', L('가로', 'Width')))}${field('depth', L('세로', 'Height'), number('region.h', km(r.h), 0.2, 500, 1, 'km', L('세로', 'Height')))}
+    ${field('terrain', L('땅', 'Ground'), select('ground', app.doc.ground, [['real', L('실제 고도', 'Real heights')], ['flat', L('평평한 땅', 'Level ground')], ['sea', L('바다', 'Open sea')]], L('땅', 'Ground')))}
     ${field('mountain', L('정밀도', 'Detail'), `<select data-setting="detail" aria-label="${L('정밀도', 'Detail')}">${DETAILS.map(([id, a, b]) => `<option value="${id}" ${id === app.s.detail ? 'selected' : ''}>${L(a, b)}</option>`).join('')}</select>`)}
     <div class="stack">${button('make', 'make3d', app.stale ? L('3D 만들기', 'Make it 3D') : L('3D 다시 만들기', 'Make it again'), { cls: app.stale ? 'primary' : '' })}</div>`;
 }
@@ -163,7 +179,7 @@ function looks(app) {
   const lift = app.scene?.land ? app.scene.land : { min: 0, max: 1000, step: 100 };
   return `${title('modes', L('3D 모양', 'Look in 3D'), button('look-usual', 'reset', L('처음 모양으로', 'As at first'), { text: false, cls: 'bare' }))}${field('map', L('겉모습', 'Surface'), select('look.mode', o.mode, LOOK.map(([id, , ko, en]) => [id, L(ko, en)]), L('겉모습', 'Surface')))}
     ${field('exaggerate', L('높이 배율', 'Heights times'), number('look.up', o.up, 0.5, 10, 0.5, '×', L('높이 배율', 'Heights times')))}${field('shade', L('음영 세기', 'Shading'), number('look.shade', o.shade, 0, 150, 10, '%', L('음영 세기', 'Shading')))}${field('haze', L('안개', 'Haze'), number('look.haze', o.haze, 0, 100, 5, '%', L('안개', 'Haze')))}
-    ${yes('look.shadows', o.shadows, 'shadow', L('그림자', 'Shadows'))}${yes('look.town', o.town, 'city', L('건물', 'Buildings'))}${yes('look.names', o.names, 'text', L('지명', 'Names'))}${yes('look.contours', o.contours, 'contour', L('등고선', 'Contours'))}
+    ${yes('look.shadows', o.shadows, 'shadow', L('그림자', 'Shadows'))}${yes('look.town', o.town, 'city', L('건물', 'Buildings'))}${o.town ? yes('look.skin', o.skin, 'facade', L('건물 겉면', 'Walls and roofs')) : ''}${yes('look.names', o.names, 'text', L('지명', 'Names'))}${yes('look.contours', o.contours, 'contour', L('등고선', 'Contours'))}
     ${o.contours ? field('height', L('등고선 간격', 'Contours every'), number('look.step', o.step || lift.step, 1, 1000, 5, 'm', L('등고선 간격', 'Contours every'))) : ''}
     ${yes('look.water', o.water, 'water', L('물 채우기', 'Fill with water'))}${o.water ? field('flood', L('물 높이', 'Water level'), number('look.level', o.level, -500, 9000, 1, 'm', L('물 높이', 'Water level'))) : ''}
     ${yes('look.grid', o.grid, 'fivegrid', L('거리 격자', 'Grid'))}${yes('look.edges', o.edges, 'edges', L('둘레 눈금', 'Scale along the edges'))}${yes('look.block', o.block, 'block', L('땅속 단면', 'Cut sides'))}${yes('look.sky', o.sky, 'skyline', L('하늘', 'Sky'))}${yes('look.compass', o.compass, 'north', L('나침반', 'Compass'))}`;

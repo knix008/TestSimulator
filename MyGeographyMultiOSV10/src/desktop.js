@@ -25,6 +25,13 @@ export async function write(name, data, path) {
 }
 export const pick = (folder = null, label = L('지도, 경로, 고도', 'Maps, tracks, heights'), kinds = ['mygeo', 'json', 'gpx', 'kml', 'geojson', 'tif', 'tiff', 'hgt', 'asc']) => invoke('pick_file', { folder, label, kinds });
 export const readBytes = async (path) => new Uint8Array(await invoke('read_file', { path }));
+/** fetch() for AI services: asked by the program, as many services turn pages away. */
+export async function http(url, { method, headers, body, signal } = {}) {
+  if (!desktop) return fetch(url, { method, headers, body, signal });
+  const stopped = new Promise((_, no) => { const out = () => no(signal.reason ?? new DOMException('stopped', 'AbortError')); if (signal?.aborted) out(); signal?.addEventListener('abort', out, { once: true }); });
+  const r = await Promise.race([invoke('ask_service', { url, headers: Object.entries(headers ?? {}), body: body ?? null }), stopped]);
+  return { ok: r.status >= 200 && r.status < 300, status: r.status, text: async () => r.text };
+}
 export const base = (path) => path.split(/[\\/]/).pop();
 
 /** The width the title needs, whatever the window has. The toolbar fits itself (App.fitBar). */

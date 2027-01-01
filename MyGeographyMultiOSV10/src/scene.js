@@ -8,7 +8,7 @@ import { L, lang } from './i18n.js';
 /** How finely: points on the longer side, pixels of the picture, height tiles at most. */
 export const DETAIL = { fast: [257, 1024, 30], normal: [513, 2048, 64], fine: [1025, 4096, 144], finest: [2049, 8192, 300] };
 /** How the land looks when nothing else was chosen. */
-export const LOOKS = { mode: 'map', up: 1, shade: 100, shadows: true, contours: false, step: 0, grid: false, edges: true, block: true, sky: true, haze: 15, water: true, level: 0, town: true, names: true, compass: true };
+export const LOOKS = { mode: 'map', up: 1, shade: 100, shadows: true, contours: false, step: 0, grid: false, edges: true, block: true, sky: true, haze: 15, water: true, level: 0, town: true, skin: true, names: true, compass: true };
 /** Houses only where they can be seen: on land up to this many metres across. */
 export const TOWN_MOST = 14000;
 
@@ -38,17 +38,18 @@ export class Scene {
     const s = this.hooks.source(doc.height);
     const region = { ...doc.region };
     try {
-      say(0.02, '고도를 받는 중', 'Fetching heights');
+      const made = doc.ground && doc.ground !== 'real'; const { relief = [], ground } = doc;
+      if (!made) say(0.02, '고도를 받는 중', 'Fetching heights');
       const { ok: p } = await land('plan', { region, n: points, size: net.sizeOf(s), max: s.max, most });
       this.stopped(n);
       this.asked = {}; this.why = null;
       let [done, good, coarse] = [0, 0, 0];
-      await Promise.all(p.tiles.map(async ([x, y]) => { const k = await this.heightTile(s, p.z, x, y, signal); this.stopped(n); done++; if (k >= 0) good++; if (k > 0) coarse++; say(0.02 + 0.4 * done / p.tiles.length, `고도를 받는 중 ${done}/${p.tiles.length}`, `Fetching heights ${done}/${p.tiles.length}`); }));
+      if (!made) await Promise.all(p.tiles.map(async ([x, y]) => { const k = await this.heightTile(s, p.z, x, y, signal); this.stopped(n); done++; if (k >= 0) good++; if (k > 0) coarse++; say(0.02 + 0.4 * done / p.tiles.length, `고도를 받는 중 ${done}/${p.tiles.length}`, `Fetching heights ${done}/${p.tiles.length}`); }));
       const own = (await land('own-list')).ok;
       this.stopped(n);
-      if (!good && !own.length) throw this.why && !/^HTTP 404/.test(this.why.message) ? this.why : new Error('no heights came');
+      if (!made && !good && !own.length) throw this.why && !/^HTTP 404/.test(this.why.message) ? this.why : new Error('no heights came');
       say(0.44, '지형을 만드는 중', 'Building the land');
-      const g = await land('land', { nx: p.nx, ny: p.ny });
+      const g = made ? await land('blank', { region, n: points, ground, relief }) : await land('land', { nx: p.nx, ny: p.ny, relief });
       const slopes = (await land('slopes')).floats();
       this.stopped(n);
       const l = this.land = { ...g.ok, z: g.floats(), slopes, w: region.w, h: region.h, region, zoom: p.z };
@@ -101,6 +102,7 @@ export class Scene {
       this.stopped(n);
       return [c, missing, all];
     };
+    this.view.photo = Boolean(maps.find((s) => s.kind === 'map')?.photo);
     if (pixels > 1024) { const [c] = await lay(512); this.view.painter.map(c); this.view.draw(); }
     const [c, missing, all] = await lay(pixels);
     this.view.painter.map(c); this.cloth = c; this.view.draw();
@@ -110,10 +112,11 @@ export class Scene {
   /** Houses and names from vector tiles. */
   async town(doc, n = this.turn, signal = this.abort?.signal) {
     const { region } = this.land; const { looks } = this.view;
-    const wide = Math.max(region.w, region.h); const houses = looks.town && wide <= TOWN_MOST;
-    await land('town'); this.stopped(n);
+    // Land that was made up has only what was put on it.
+    const real = (doc.ground ?? 'real') === 'real'; const wide = Math.max(region.w, region.h); const houses = real && looks.town && wide <= TOWN_MOST;
+    await land('town', { buildings: looks.town ? doc.buildings ?? [] : [] }); this.stopped(n);
     this.tall = 0; this.houses = 0;
-    if (houses || looks.names) {
+    if (real && (houses || looks.names)) {
       const s = await net.vectorSource(this.hooks.source('vector'));
       let z = Math.min(14, s.max);
       let tiles = (await land('tiles', { region, z })).ok;

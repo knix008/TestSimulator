@@ -130,6 +130,31 @@ fn remember_file(files: State<'_, Files>, path: PathBuf, keep: bool) {
 async fn fetch_bytes(app: AppHandle, url: String, keep: bool) -> R<Response> {
     blocking(move || app.state::<net::Net>().get(&url, keep)).await.map(Response::new)
 }
+#[derive(Serialize)]
+struct Answer {
+    status: u16,
+    text: String,
+}
+/// One question to the AI service the user set up. Redirects are not followed: the key goes nowhere else.
+#[tauri::command]
+async fn ask_service(url: String, headers: Vec<(String, String)>, body: Option<String>) -> R<Answer> {
+    if !(url.starts_with("https://") || url.starts_with("http://")) {
+        return Err("the address starts with http:// or https://".into());
+    }
+    blocking(move || {
+        let tls = ureq::tls::TlsConfig::builder().root_certs(ureq::tls::RootCerts::PlatformVerifier).build();
+        let agent: ureq::Agent = ureq::Agent::config_builder().tls_config(tls).http_status_as_error(false).max_redirects(0).timeout_connect(Some(Duration::from_secs(15))).timeout_global(Some(Duration::from_secs(900))).build().into();
+        let r = match body {
+            Some(b) => headers.iter().fold(agent.post(&url), |q, (k, v)| q.header(k, v)).send(b),
+            None => headers.iter().fold(agent.get(&url), |q, (k, v)| q.header(k, v)).call(),
+        };
+        let mut r = r.map_err(|e| format!("cannot be reached: {e}"))?;
+        let status = r.status().as_u16();
+        let text = r.body_mut().with_config().limit(64 << 20).read_to_string().map_err(say)?;
+        Ok(Answer { status, text })
+    })
+    .await
+}
 #[tauri::command]
 async fn store_info(app: AppHandle) -> R<net::Info> {
     blocking(move || Ok(app.state::<net::Net>().info())).await
@@ -338,7 +363,7 @@ pub fn run() {
             });
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![app_info, startup_files, pick_file, read_file, save_file, recent_files, remember_file, fetch_bytes, store_info, store_clear, store_limit, list_printers, print_page, print_dialog, print_pdf, print_test, open_window, open_link, set_min_size, window_ready, close_heard, close_now])
+        .invoke_handler(tauri::generate_handler![app_info, startup_files, pick_file, read_file, save_file, recent_files, remember_file, fetch_bytes, ask_service, store_info, store_clear, store_limit, list_printers, print_page, print_dialog, print_pdf, print_test, open_window, open_link, set_min_size, window_ready, close_heard, close_now])
         .build(context)
         .expect("error while starting MyGeography")
         .run(|_app, _event| {

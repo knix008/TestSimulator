@@ -36,6 +36,9 @@ const checks = {
     await app.run('win-max'); await until(() => own.isMaximized(), 'not maximized'); const w = innerWidth; await wait(300); must(await own.isMaximized(), 'does not stay maximized');
     await app.run('win-max'); await until(async () => !(await own.isMaximized()), 'stays maximized'); await wait(300); must(innerWidth < w, 'keeps its size');
   },
+  'an AI service is asked outside the browser': async () => {
+    const a = await import('/src/desktop.js'); const r = await a.http(`${PAGE}/fake/search`, { headers: { 'x-test': '1' } }); must(r.ok && r.status === 200 && (await r.text()).includes('시험산'), `${r.status}`); const no = await a.http(`${PAGE}/nothing`, { method: 'POST', headers: {}, body: '{}' }); must(no.status === 404 && !no.ok, `${no.status}`);
+  },
   'settings show the kept tiles': async () => { app.run('settings-store'); await until(() => /MB/.test(q('[data-dialog=settings]')?.textContent ?? ''), 'no size'); q('[data-dialog=settings] [data-x]').click(); await wait(50); },
   'closing with changes asks whether to save': async () => {
     app.change((d) => { d.name = '닫기 시험'; }); await app.run('win-close'); await until(() => q('[data-dialog=unsaved]'), 'does not ask'); must(q('[data-dialog=unsaved]').querySelectorAll('footer .btn').length === 3, 'not three answers'); q('[data-dialog=unsaved] [data-x]').click(); await wait(300); must(await own.isVisible() && !app.saved, 'closed all the same'); app.saved = true;

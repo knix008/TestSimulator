@@ -229,7 +229,7 @@ export class View3D {
       const low = Math.min(l.min, l.max) * up * inv;
       const ground = gridOf(this.scale());
       const line = o.contours ? (o.step || l.step) : 1;
-      Object.assign(s, { uUp: up, uSoft: o.shadows === false ? 1 : drop * 0.6 + 0.04, uMode: MODES.indexOf(o.mode), uStep: line, uBold: line * 5, uLines: o.contours ? 1 : 0, uSeen: l.seen ? 1 : 0, uMost: l.most ?? 1, uLow: Math.min(Math.max(l.min, o.mode === 'height' && l.min < 0 && l.max > 50 ? 0 : l.min), l.max), uHigh: l.max, uGrid: o.grid ? ground : [0, 0], uGridC: [0.95, 0.98, 1], uBase: low - depth, uDepth: depth + (l.max - l.min) * up * inv * 0.5, uSea: o.level * up * inv, uShallow: o.level ? 1.2 : 30, uScale: cell * 1.6, block: o.block !== false, town: o.town, water });
+      Object.assign(s, { uUp: up, uSoft: o.shadows === false ? 1 : drop * 0.6 + 0.04, uMode: MODES.indexOf(o.mode), uStep: line, uBold: line * 5, uLines: o.contours ? 1 : 0, uSeen: l.seen ? 1 : 0, uMost: l.most ?? 1, uLow: Math.min(Math.max(l.min, o.mode === 'height' && l.min < 0 && l.max > 50 ? 0 : l.min), l.max), uHigh: l.max, uGrid: o.grid ? ground : [0, 0], uGridC: [0.95, 0.98, 1], uBase: low - depth, uDepth: depth + (l.max - l.min) * up * inv * 0.5, uSea: o.level * up * inv, uShallow: o.level ? 1.2 : 30, uScale: cell * 1.6, block: o.block !== false, town: o.town, water, uSkin: o.skin !== false && o.mode === 'map' ? 1 : 0, uPhoto: this.photo ? 1 : 0 });
       if (o.shadows === false) s.uSoft = 1;
     }
     this.painter.draw(s);

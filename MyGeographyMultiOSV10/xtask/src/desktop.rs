@@ -54,8 +54,9 @@ fn checks(url: &str, folder: &Path, shots: bool) -> Result<Vec<Line>> {
     let file = folder.join("집 1.mygeo");
     std::fs::write(&file, r#"{"format":"mygeo","version":1,"name":"집 1","region":{"lon":127.5,"lat":37.5,"w":6000,"h":5000},"map":"osm","overlays":[],"height":"terrarium","date":"2026-06-21","minutes":900,"zone":"Asia/Seoul","marks":[],"shapes":[],"ways":[],"views":[],"look":{}}"#)?;
     let port = util::free_port(9850)?;
-    let exe = util::root().join("target/debug").join(format!("MyGeography{}", std::env::consts::EXE_SUFFIX));
-    let exe = if exe.exists() { exe } else { util::root().join("target/debug/mygeography.exe") };
+    let built = crate::tasks::target_dir().join("debug");
+    let exe = built.join(format!("MyGeography{}", std::env::consts::EXE_SUFFIX));
+    let exe = if exe.exists() { exe } else { built.join("mygeography.exe") };
     let mut app = Running(util::command(&exe.to_string_lossy()).arg(&file).env("MYGEOGRAPHY_PAGE", url).env("MYGEOGRAPHY_TEST_LAND", "1").env("MYGEOGRAPHY_CONFIG_DIR", folder).env("MYGEOGRAPHY_DEBUG_PORT", port.to_string()).spawn()?);
     let mut p = page(port, "index.html").or_else(|_| page(port, "127.0.0.1"))?;
     p.wait_for("window.__app && window.__app.path", 30_000)?;

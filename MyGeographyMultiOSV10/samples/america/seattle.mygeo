@@ -1,0 +1,128 @@
+{
+ "format": "mygeo",
+ "version": 1,
+ "name": "시애틀",
+ "region": {
+  "lon": -122.337,
+  "lat": 47.609,
+  "w": 4000,
+  "h": 4000
+ },
+ "map": "esri-imagery",
+ "overlays": [],
+ "height": "terrarium",
+ "date": "2027-07-20",
+ "minutes": 1140,
+ "zone": "",
+ "camera": {
+  "x": 0,
+  "y": 0,
+  "turn": 60,
+  "tilt": 23,
+  "far": 0.45
+ },
+ "marks": [
+  {
+   "id": "m1",
+   "lon": -122.31424,
+   "lat": 47.62667,
+   "name": "가장 높은 곳",
+   "en": "Highest point",
+   "color": "#e0362c"
+  }
+ ],
+ "shapes": [
+  {
+   "id": "s1",
+   "kind": "line",
+   "name": "가운데에서 가장 높은 곳까지",
+   "en": "From the middle to the highest point",
+   "color": "#e8820c",
+   "points": [
+    [-122.337, 47.609],
+    [-122.31424, 47.62667]
+   ]
+  },
+  {
+   "id": "s2",
+   "kind": "area",
+   "name": "가운데 0.25 km²",
+   "en": "0.25 km² in the middle",
+   "color": "#2f8f4a",
+   "points": [
+    [-122.34033, 47.60675],
+    [-122.33367, 47.60675],
+    [-122.33367, 47.61125],
+    [-122.34033, 47.61125]
+   ]
+  }
+ ],
+ "ways": [],
+ "views": [
+  {
+   "id": "v1",
+   "name": "아침",
+   "en": "Morning",
+   "camera": {
+    "x": 0,
+    "y": 0,
+    "turn": 60,
+    "tilt": 23,
+    "far": 0.45
+   },
+   "date": "2027-07-20",
+   "minutes": 422
+  },
+  {
+   "id": "v2",
+   "name": "저녁, 반대쪽에서",
+   "en": "Evening, from the other side",
+   "camera": {
+    "x": 0,
+    "y": 0,
+    "turn": 240,
+    "tilt": 23,
+    "far": 0.45
+   },
+   "date": "2027-07-20",
+   "minutes": 1183
+  },
+  {
+   "id": "v3",
+   "name": "위에서",
+   "en": "From above",
+   "camera": {
+    "x": 0,
+    "y": 0,
+    "turn": 0,
+    "tilt": 84,
+    "far": 1.45
+   },
+   "date": "2027-07-20",
+   "minutes": 720
+  }
+ ],
+ "ground": "real",
+ "relief": [],
+ "buildings": [],
+ "en": "Seattle",
+ "look": {
+  "mode": "map",
+  "up": 1,
+  "shade": 100,
+  "shadows": true,
+  "contours": false,
+  "step": 0,
+  "grid": false,
+  "edges": true,
+  "block": true,
+  "sky": true,
+  "haze": 15,
+  "water": true,
+  "level": 0,
+  "town": true,
+  "skin": true,
+  "names": true,
+  "compass": true
+ }
+}

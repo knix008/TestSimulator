@@ -12,11 +12,63 @@ pub struct House {
     pub height: f64,
     pub from: f64,
     pub colour: Option<[f32; 3]>,
+    /// The roof against the foot: 1 straight, near 0 a point.
+    pub taper: f64,
+    /// For buildings that were put there: their middle, where the ground is taken and to which they narrow.
+    pub middle: Option<[f64; 2]>,
 }
 
-/// Seven numbers for a corner: east, north, the ground below, height above it, and where the
-/// wall looks (east, north; 0, 0 on a roof), and the colour packed into one.
-pub const WIDE: usize = 7;
+/// Eleven numbers for a corner: east, north, the ground below, height above it, where the wall
+/// looks (east, north; 0, 0 on a roof), the colour packed into one, and for the picture of the
+/// wall: metres along it, its length, the height of the roof, and the kind of house with a
+/// share of its own (0…1) behind the point; 10 more where the map knows the colour, 20 for a building that was put there.
+pub const WIDE: usize = 11;
+
+/// What the walls look like. The map has outlines and heights only: this is a guess from them.
+/// 0 small house, 1 town house or shop, 2 flats, 3 offices, 4 glass tower, 5 hall.
+fn kind(area: f64, height: f64, own: f64) -> f64 {
+    match height {
+        h if h < 18.0 && area > 2500.0 => 5.0,
+        h if h < 9.0 && area < 400.0 => 0.0,
+        h if h < 24.0 => 1.0,
+        h if h < 70.0 => if own < 0.6 { 2.0 } else if own < 0.88 { 3.0 } else { 4.0 },
+        h if h < 160.0 => if own < 0.45 { 2.0 } else if own < 0.65 { 3.0 } else { 4.0 },
+        _ => 4.0,
+    }
+}
+/// A number of its own for each house, the same every time the land is made.
+fn own(p: [f64; 2]) -> f64 {
+    let k = (p[0] * 10.0).round() as i64 as u64 ^ ((p[1] * 10.0).round() as i64 as u64).rotate_left(32);
+    let k = (k ^ k >> 31).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+    ((k ^ k >> 29) >> 40) as f64 / (1u64 << 24) as f64
+}
+
+impl House {
+    /// Where a corner of the foot comes to at the roof.
+    fn up(&self, p: [f64; 2]) -> [f64; 2] {
+        let Some(m) = self.middle.filter(|_| self.taper != 1.0) else { return p };
+        [m[0] + (p[0] - m[0]) * self.taper, m[1] + (p[1] - m[1]) * self.taper]
+    }
+    /// How far below the roof the sloping walls are at a place: 0 under the roof, 1 at the foot.
+    fn low(&self, p: [f64; 2]) -> f64 {
+        let (Some(m), r) = (self.middle, &self.rings[0]) else { return 0.0 };
+        // The share of the way from the middle to the outline, along the walls next to it.
+        let way = (0..r.len()).map(|i| {
+            let (a, b) = (r[i], r[(i + 1) % r.len()]);
+            let n = [a[1] - b[1], b[0] - a[0]];
+            let all = n[0] * (a[0] - m[0]) + n[1] * (a[1] - m[1]);
+            if all.abs() < 1e-9 { 0.0 } else { (n[0] * (p[0] - m[0]) + n[1] * (p[1] - m[1])) / all }
+        }).fold(0.0, f64::max);
+        ((way - self.taper) / (1.0 - self.taper)).clamp(0.0, 1.0)
+    }
+}
+/// The height of the ground a house stands on.
+fn stands(g: &Grid, h: &House) -> f64 {
+    match h.middle {
+        Some(m) => g.at(m[0], m[1]),
+        None => h.rings[0].iter().map(|p| g.at(p[0], p[1])).sum::<f64>() / h.rings[0].len() as f64,
+    }
+}
 
 fn cut(ring: &[[f64; 2]]) -> Vec<[f64; 2]> {
     // Each tile holds a little of its neighbours: keep what is inside.
@@ -73,7 +125,7 @@ pub fn houses(g: &Grid, z: u32, x: i64, y: i64, bytes: &[u8]) -> R<Vec<House>> {
             let ring: Vec<[f64; 2]> = p.iter().map(|q| { let [lon, lat] = from_map((x as f64 + q[0]) / n, (y as f64 + q[1]) / n); g.region.to_xy(lon, lat) }).collect();
             if sign > 0.0 {
                 out.extend(now.take());
-                now = ring.iter().all(|q| g.inside(q[0], q[1])).then(|| House { rings: vec![ring], height, from: from.min(height), colour: tint });
+                now = ring.iter().all(|q| g.inside(q[0], q[1])).then(|| House { rings: vec![ring], height, from: from.min(height), colour: tint, taper: 1.0, middle: None });
             } else if let Some(h) = &mut now {
                 h.rings.push(ring);
             }
@@ -89,14 +141,16 @@ pub fn mesh(g: &Grid, list: &[House]) -> (Vec<f32>, Vec<u32>) {
     for h in list {
         let ground: Vec<f64> = h.rings[0].iter().map(|p| g.at(p[0], p[1])).collect();
         let low = ground.iter().copied().fold(f64::MAX, f64::min);
-        let mean = ground.iter().sum::<f64>() / ground.len() as f64;
+        let mean = stands(g, h);
         // The roof is level; the walls reach into the slope.
         let (base, top) = (low, mean - low + h.height);
         let foot = if h.from > 0.0 { mean - low + h.from } else { -0.5 };
         let c = h.colour.unwrap_or([0.86, 0.85, 0.83]);
         let packed = (c[0] * 255.0).round() * 65536.0 + (c[1] * 255.0).round() * 256.0 + (c[2] * 255.0).round();
+        let share = own(h.rings[0][0]);
+        let skin = kind(twice_area(&h.rings[0]).abs() / 2.0, h.height, share) + share * 0.99 + if h.middle.is_some() { 20.0 } else if h.colour.is_some() { 10.0 } else { 0.0 };
         let mut next = (v.len() / WIDE) as u32;
-        let mut put = |p: [f64; 2], a: f64, n: [f64; 2]| { v.extend([p[0] as f32, p[1] as f32, base as f32, a as f32, n[0] as f32, n[1] as f32, packed]); };
+        let mut put = |p: [f64; 2], a: f64, n: [f64; 2], u: f64, l: f64| { v.extend([p[0] as f32, p[1] as f32, base as f32, a as f32, n[0] as f32, n[1] as f32, packed, u as f32, l as f32, top as f32, skin as f32]); };
         for r in &h.rings {
             for i in 0..r.len() {
                 let (a, b) = (r[i], r[(i + 1) % r.len()]);
@@ -107,8 +161,8 @@ pub fn mesh(g: &Grid, list: &[House]) -> (Vec<f32>, Vec<u32>) {
                 }
                 // Rings come clockwise as seen with north up: the outside is on the left.
                 let n = [-dy / l, dx / l];
-                for (p, z) in [(a, foot), (b, foot), (b, top), (a, top)] {
-                    put(p, z, n);
+                for (p, z, u) in [(a, foot, 0.0), (b, foot, l), (h.up(b), top, l), (h.up(a), top, 0.0)] {
+                    put(p, z, n, u, l);
                 }
                 t.extend([0, 1, 2, 0, 2, 3].map(|k| next + k));
                 next += 4;
@@ -118,7 +172,7 @@ pub fn mesh(g: &Grid, list: &[House]) -> (Vec<f32>, Vec<u32>) {
         let holes: Vec<usize> = h.rings.iter().scan(0, |s, r| { *s += r.len(); Some(*s) }).take(h.rings.len() - 1).collect();
         if let Ok(roof) = earcutr::earcut(&flat, &holes, 2) {
             for r in h.rings.iter().flatten() {
-                put(*r, top, [0.0, 0.0]);
+                put(h.up(*r), top, [0.0, 0.0], 0.0, 0.0);
             }
             t.extend(roof.iter().map(|k| next + *k as u32));
         }
@@ -136,7 +190,7 @@ pub fn tops(g: &Grid, list: &[House]) -> Vec<f32> {
             y0 = y0.min(p[1]);
             y1 = y1.max(p[1]);
         }
-        let mean = h.rings[0].iter().map(|p| g.at(p[0], p[1])).sum::<f64>() / h.rings[0].len() as f64;
+        let mean = stands(g, h);
         let top = (mean + h.height) as f32;
         for j in y0.ceil().max(0.0) as usize..=(y1.floor().max(0.0) as usize).min(g.ny - 1) {
             let y = j as f64;
@@ -156,6 +210,7 @@ pub fn tops(g: &Grid, list: &[House]) -> Vec<f32> {
                         break;
                     }
                     let k = j * g.nx + i;
+                    let top = if h.taper < 1.0 { let [x, y] = g.xy(i, j); top - (h.low([x, y]) * (h.height - h.from)) as f32 } else { top };
                     out[k] = out[k].max(top);
                 }
             }
@@ -224,6 +279,10 @@ mod tests {
         assert!(t.iter().all(|i| (*i as usize) < v.len() / WIDE));
         let roof = v.chunks(WIDE).map(|c| c[2] + c[3]).fold(f32::MIN, f32::max);
         assert!((roof - (50.0 + 50.0)).abs() < 1.0, "{roof}");
+        // Every wall knows its length and how high its roof is: 40 m each, a block of flats or offices.
+        for c in v.chunks(WIDE).filter(|c| c[4] != 0.0 || c[5] != 0.0) {
+            assert!((c[8] - 40.0).abs() < 1.0 && (c[7] == 0.0 || c[7] == c[8]) && c[9] > 50.0 && (12.0..15.0).contains(&c[10]), "{c:?}");
+        }
         // Walls look away from the middle of the house.
         for c in v.chunks(WIDE).filter(|c| c[4] != 0.0 || c[5] != 0.0) {
             assert!(c[0] * c[4] + c[1] * c[5] > 0.0);
@@ -233,6 +292,16 @@ mod tests {
         assert!((raised as i32 - 64).abs() <= 17, "{raised} cells of 25 m² for 1600 m²");
         let l = names(&g, 14, x as i64, y as i64, &b).unwrap();
         assert!(l.len() == 1 && l[0]["ele"] == 262.0 && l[0]["what"] == "peak");
+    }
+    #[test]
+    fn houses_differ_and_stay_as_they_are() {
+        let l: Vec<f64> = (0..200).map(|i| own([f64::from(i) * 13.7 - 900.0, f64::from(i % 17) * 21.3])).collect();
+        assert!(l.iter().all(|v| (0.0..1.0).contains(v)) && own([13.7, 21.3]) == own([13.7, 21.3]));
+        for part in 0..4 {
+            let n = l.iter().filter(|v| (**v * 4.0) as i32 == part).count();
+            assert!((25..=80).contains(&n), "{n} of 200 in quarter {part}");
+        }
+        assert_eq!([kind(100.0, 5.0, 0.5), kind(300.0, 15.0, 0.5), kind(900.0, 50.0, 0.1), kind(900.0, 50.0, 0.7), kind(900.0, 300.0, 0.1), kind(9000.0, 12.0, 0.5)], [0.0, 1.0, 2.0, 3.0, 4.0, 5.0]);
     }
     #[test]
     fn neighbours_are_cut_off() {

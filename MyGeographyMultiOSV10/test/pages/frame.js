@@ -2,7 +2,7 @@ const { THEMES } = await import('/src/themes.js');
 const size = async (w, h) => { await wait(150); return [w, h]; };
 const checks = {
   'the start page: cards and every example with its picture': async () => {
-    app.home(); await wait(300); must(all('[data-sample]').length >= 40, `${all('[data-sample]').length} examples`); const { EXAMPLES } = await import('/src/examples.js'); must(EXAMPLES.length % 5 === 0, 'an empty place'); for (const e of EXAMPLES) { const r = await fetch(`./assets/examples/${e.id}.webp`, { method: 'GET' }); must(r.ok, `no picture of ${e.id}`); } const { SITES } = await import('/src/home.js'); for (const s of SITES) must((await fetch(`./assets/backdrops/${s[0]}.webp`)).ok, `no picture of ${s[0]}`);
+    app.home(); await wait(300); must(all('[data-sample]').length === 65, `${all('[data-sample]').length} examples`); const { EXAMPLES } = await import('/src/examples.js'); must(EXAMPLES.length % 5 === 0, 'an empty place'); for (const e of EXAMPLES) { const r = await fetch(`./assets/examples/${e.id}.webp`, { method: 'GET' }); must(r.ok, `no picture of ${e.id}`); } const { SITES } = await import('/src/home.js'); for (const s of SITES) must((await fetch(`./assets/backdrops/${s[0]}.webp`)).ok, `no picture of ${s[0]}`);
     must(app.backdrop?.view.land, 'no moving background'); tidy('start');
   },
   'the card of a place finds and opens it': async () => { const f = await (await import('/src/net.js')).find('시험산', 'ko'); must(f[0].name === '시험산', 'not found'); await app.goTo(f[0]); await made(); must(app.view === 'split' && app.doc.name === '시험산', 'not open'); },

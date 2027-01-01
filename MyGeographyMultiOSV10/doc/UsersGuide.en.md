@@ -23,7 +23,7 @@ A red button folds a panel; drag its edge to change the size, double-click the e
 
 Move a card by its striped handle and change its size at the lower right corner. **Begin with** opens maps set up for a purpose. **Find a place** takes names, addresses and coordinates. The moving land behind is one of 20; choose it, its speed, transparency and light in `Settings → Start page`, or turn it off.
 
-There are 40 examples in eight groups; click one to open it. Each has a mark at its highest point, a section or a distance, and 3D views in the morning, in the evening and from above. Find them under **Places** on the left. Examples are ordinary `.mygeo` files in the folder `samples`: change one, save it under another name, and it is your own map.
+There are 65 examples in thirteen groups, 33 of them cities with their buildings; click one to open it. Each has a mark at its highest point, a section or a distance, and 3D views in the morning, in the evening and from above. Find them under **Places** on the left. Examples are ordinary `.mygeo` files in the folder `samples`: change one, save it under another name, and it is your own map.
 
 ![Examples](images/en/examples.webp)
 
@@ -85,9 +85,45 @@ Land and buildings cast shadows by their true heights, whatever Heights times sa
 
 ## Buildings and names
 
-Areas with sides up to 14 km get the buildings of OpenStreetMap. Buildings of unknown height are drawn low. Names and peaks appear nearest and largest first; those behind a mountain are left out.
+Areas with sides up to 14 km get the buildings of OpenStreetMap. Buildings of unknown height are drawn low. Roofs carry the chosen map or satellite photo; walls get windows and storeys. The program chooses the walls from the size and height of a building: they are not photos of it. Switch **Walls and roofs** off on the right for plain ones. Names and peaks appear nearest and largest first; those behind a mountain are left out.
 
 ![Haeundae in the evening](images/en/city.webp)
+
+## Your own buildings and land
+
+Put up buildings and shape the land in the **Places** tab on the left. Click a point first, then `+` beside **Put up** or **Shaped land**; without a point it appears in the middle of the area. Shape, size, height, direction and colour are set on the right. Buildings have nine shapes; land can be a hill, a cone, a crater, a ridge, a plateau, a basin or made level. Buildings of the map make way for yours.
+
+Set **Ground** on the right to **Level ground** or **Open sea** to begin with empty ground instead of the real heights. Your buildings and land cast shadows, can be measured and are saved in 3D models.
+
+## Making it with AI
+
+![Make it 3D with AI](images/en/wish.webp)
+
+Choose **Make it 3D with AI** in the toolbar and say what you would like. The AI plans the place, size, date and time, land and buildings; the program checks the plan and builds it. Places are looked up by name to correct their position. Switch **Change the present map** on to add to the open map or change it; `Ctrl+Z` takes it back. The **Log** says what the AI did.
+
+![An imaginary island](images/en/island.webp)
+
+### Choosing and connecting a model
+
+Choose the model in the list in the toolbar. Add as many as you like in `Settings → AI connection`.
+
+![AI connection](images/en/models.webp)
+
+| Service | Needs |
+|---|---|
+| Ollama | Ollama on your own computer. No key, and wishes stay on it |
+| Claude, OpenAI, Gemini, Grok, Mistral, DeepSeek, OpenRouter | an API key of that service, which charges for its use |
+| OpenAI-compatible server | its address; a key if the server asks for one |
+
+1. Press **Add a model** and choose the service.
+2. Paste the key and press **Test**. The models you can use are listed.
+3. Choose one and save. Only models that are set up appear in the toolbar.
+
+Keys are kept on this computer without encryption. On a shared computer, delete them after use. A wish sends your words and, when you change a map, its settings and your own buildings, shaped land and marks.
+
+Without an AI, built-in rules read the place, size, season, time and the height of a tower only.
+
+Buildings and land made by an AI are imagined. Do not take them for real heights or shapes. Small models often get places and sizes wrong.
 
 ## Surface in 3D
 
@@ -157,7 +193,7 @@ You can also drop a file onto the window. Closing with unsaved changes asks firs
 
 ![Settings](images/en/settings.webp)
 
-Language, units, start page, 40 themes, fonts, panel sizes, how map and 3D move, what a new map begins with, keys of services, and shortcuts. The desktop program keeps fetched tiles on this computer so that they are not fetched again; **Kept tiles** sets how much room they get and empties it.
+Language, units, start page, 40 themes, fonts, panel sizes, how map and 3D move, what a new map begins with, AI connections, keys of map services, and shortcuts. The desktop program keeps fetched tiles on this computer so that they are not fetched again; **Kept tiles** sets how much room they get and empties it.
 
 ## Shortcuts
 
@@ -182,6 +218,7 @@ Language, units, start page, 40 themes, fonts, panel sizes, how map and 3D move,
 - **There is only the map, no 3D.** This computer cannot use WebGL 2. Try a newer graphics driver.
 - **3D is slow.** Choose less detail, and set Sharpness to **Fast** in `Settings → Map and 3D`.
 - **A map works in the desktop program but not in the browser.** Its service does not allow web pages of other sites.
+- **The AI does not answer.** Press **Test** in `Settings → AI connection` to see why. Ollama has to be running. If a service fails in the browser, try the desktop program.
 
 ## Limits
 

@@ -21,7 +21,7 @@ fn noise(x: f64, y: f64, s: u64) -> f64 {
     let (a, b) = (f(u), f(v));
     ((g(0.0, 0.0) * (1.0 - a) + g(1.0, 0.0) * a) * (1.0 - b) + (g(0.0, 1.0) * (1.0 - a) + g(1.0, 1.0) * a) * b) * 1.5
 }
-fn hills(x: f64, y: f64, n: u32, s: u64) -> f64 {
+pub fn hills(x: f64, y: f64, n: u32, s: u64) -> f64 {
     (0..n).map(|k| { let f = f64::from(1u32 << k); noise(x * f, y * f, s + u64::from(k)) / f }).sum()
 }
 /// Sharp ridges with quiet valleys, 0…about 1.

@@ -7,6 +7,8 @@ import { THEMES, CUSTOM, applyTheme, applyFont, resolveTheme, themeName, nextThe
 import { switchFlag } from './flags.js';
 import { TOOLS, LOOK, keyOf } from './tools.js';
 import { load, save, settings, addSource } from './settings.js';
+import { ready } from './ai.js';
+import { wishWindow } from './wish.js';
 import * as panels from './panels.js';
 import * as studies from './studies.js';
 import * as files from './files.js';
@@ -27,7 +29,9 @@ import * as desk from './desktop.js';
 const VERSION = '1.0.0';
 const FORMAT = 1;
 const root = $('#app');
-const COLORS = { mark: '#e0362c', line: '#e8820c', area: '#2f8f4a', cut: '#c9437f', sight: '#5560d8', way: '#1a8fc4' };
+const COLORS = { mark: '#e0362c', line: '#e8820c', area: '#2f8f4a', cut: '#c9437f', sight: '#5560d8', way: '#1a8fc4', building: '#9fb4c4' };
+/** What a document lists, by the kind of the thing. */
+const LISTS = { mark: 'marks', shape: 'shapes', way: 'ways', view: 'views', building: 'buildings', relief: 'relief' };
 const stop = (e) => e?.name === 'AbortError';
 const stamp = () => Date.now().toString(36) + Math.floor(Math.random() * 1296).toString(36);
 
@@ -46,7 +50,7 @@ class App {
   fail(e) { if (stop(e)) return; this.note('error', problem(e)); say(problem(e), true); }
   note(kind, text, e) {
     const more = e ? ` ${problem(e)}` : '';
-    this.log.unshift({ kind, text: `${text}${more}`, time: new Date().toLocaleTimeString(lang() === 'ko' ? 'ko-KR' : 'en-GB', { hour12: false }) });
+    this.log.unshift({ kind, text: `${text}${more}`, time: new Date().toLocaleTimeString('en-GB', { hour12: false }) });
     this.log.length = Math.min(this.log.length, 200);
     if (this.bottom === 'log' && this.s.bottom) this.lower(); else $('[data-act=log]')?.classList.add(kind === 'error' || kind === 'warning' ? 'news' : 'quiet');
   }
@@ -62,6 +66,8 @@ class App {
   mine() { this.sources = [...this.catalog, ...this.s.own]; if (this.doc) { this.flat?.setSources(this.layers()); this.leftPanel(); } }
   source(id) { return this.sources.find((x) => x.id === id) ?? (id === 'vector' ? null : this.sources.find((x) => x.kind === 'map')); }
   layers() { return [this.source(this.doc.map), ...this.doc.overlays.map((o) => this.source(o))].filter(Boolean); }
+  /** The AI in use; none: the built-in rules. */
+  get model() { return this.s.models.find((m) => m.id === this.s.model && ready(m)) ?? null; }
   keyFor(s) { return s?.key ? this.s.service[s.key] ?? '' : ''; }
   web(url) { if (desk.desktop) desk.invoke('open_link', { url }).catch((e) => this.fail(e)); else window.open(url, '_blank', 'noopener'); }
 
@@ -129,7 +135,7 @@ class App {
     const [lon, lat] = lang() === 'ko' ? [126.985, 37.66] : [7.66, 45.985];
     const side = this.s.size * 1000;
     const zone = ask('zone', { lon: more.region?.lon ?? lon, lat: more.region?.lat ?? lat });
-    return { name: L('새 지도', 'New map'), region: { lon, lat, w: side, h: side }, map: this.s.map, overlays: [], height: this.s.height, date: time.today(zone), minutes: this.s.clock === 'now' ? Math.round(time.minutesOf(zone, Date.now())) : 900, zone: '', camera: null, marks: [], shapes: [], ways: [], views: [], ...more, look: { ...LOOKS, ...more.look } };
+    return { name: L('새 지도', 'New map'), region: { lon, lat, w: side, h: side }, map: this.s.map, overlays: [], height: this.s.height, date: time.today(zone), minutes: this.s.clock === 'now' ? Math.round(time.minutesOf(zone, Date.now())) : 900, zone: '', camera: null, marks: [], shapes: [], ways: [], views: [], ground: 'real', relief: [], buildings: [], ...more, look: { ...LOOKS, ...more.look } };
   }
   zone() { return this.doc.zone || this.autoZone; }
   now() { return time.moment(this.zone(), this.doc.date, this.doc.minutes); }
@@ -160,6 +166,9 @@ class App {
     this.flat.area = { ...d.region };
     const moved = other('region') || other('height');
     if (moved) this.moved();
+    const shaped = !moved && (other('relief') || other('ground'));
+    if (shaped) this.again();
+    else if (other('buildings') && !moved && !this.stale) this.towns();
     if (other('map') || other('overlays')) { this.flat.setSources(this.layers()); this.credits(); if (!moved && !this.stale) this.cover(); }
     if (other('zone') || other('date') || other('minutes')) this.sunny();
     if (other('look')) {
@@ -183,7 +192,7 @@ class App {
     clearTimeout(this.soon);
     if (this.s.auto) this.soon = setTimeout(() => this.make(), 500);
   }
-  chosen() { const { sel, doc } = this; if (!sel) return null; return { mark: doc.marks, shape: doc.shapes, way: doc.ways }[sel.kind].find((x) => x.id === sel.id) ?? null; }
+  chosen() { const { sel, doc } = this; if (!sel) return null; return doc[LISTS[sel.kind]].find((x) => x.id === sel.id) ?? null; }
 
   // ───────────── making the land
 
@@ -270,10 +279,29 @@ class App {
     for (const [kind, list] of [['shape', this.doc.shapes], ['way', this.doc.ways]]) for (const s of list) { const q = s.points.map(at); const n = q.length; if (n === 1 && q[0] && Math.hypot(q[0][0] - p[0], q[0][1] - p[1]) < 10) return { kind, id: s.id }; for (let i = 0; i + 1 < n + (s.kind === 'area' ? 1 : 0); i++) { const b = q[(i + 1) % n]; if (q[i] && b && far(q[i], b) < 7) return { kind, id: s.id }; } }
     return null;
   }
+  /** The foot of a building on the map, as longitudes and latitudes. */
+  outline(b) {
+    const P = placer(this.doc.region); const [x, y] = P.xy(b.lon, b.lat); const a = (b.turn ?? 0) * Math.PI / 180; const [s, c] = [Math.sin(a), Math.cos(a)];
+    const n = { round: 28, ring: 28, hexagon: 6, octagon: 8 }[b.shape];
+    const l = n ? Array.from({ length: n }, (_, i) => [Math.cos(i / n * 2 * Math.PI) / 2, Math.sin(i / n * 2 * Math.PI) / 2]) : b.shape === 'triangle' ? [[-0.5, -0.5], [0, 0.5], [0.5, -0.5]] : [[-0.5, -0.5], [-0.5, 0.5], [0.5, 0.5], [0.5, -0.5]];
+    return l.map(([u, v]) => { const [p, q] = [u * b.w, v * b.d]; return P.lonlat(x + p * c + q * s, y - p * s + q * c); });
+  }
+  /** A building that was put there, at a place. */
+  houseAt(p) {
+    const P = placer(this.doc.region); const [x, y] = P.xy(p.lon, p.lat);
+    const b = this.doc.look.town && this.doc.buildings.findLast((o) => { const [u, v] = P.xy(o.lon, o.lat); const a = (o.turn ?? 0) * Math.PI / 180; const [dx, dy] = [x - u, y - v]; return Math.abs(dx * Math.cos(a) - dy * Math.sin(a)) <= o.w / 2 && Math.abs(dx * Math.sin(a) + dy * Math.cos(a)) <= o.d / 2; });
+    return b ? { kind: 'building', id: b.id } : null;
+  }
+  /** Puts a building or a hill at a place. */
+  raise(what, lon, lat) {
+    const list = LISTS[what]; const n = this.doc[list].length + 1; const r = this.doc.region; const reach = Math.round(Math.min(r.w, r.h) / 8);
+    const it = what === 'building' ? { name: L(`건물 ${n}`, `Building ${n}`), shape: 'box', w: 40, d: 40, h: 120, from: 0, turn: 0, taper: 1, color: COLORS.building } : { name: L(`언덕 ${n}`, `Hill ${n}`), kind: 'hill', r: reach, h: Math.round(reach / 4), length: 0, turn: 0, rough: 0.35 };
+    const id = stamp(); this.change((d) => d[list].push({ id, ...it, lon: Number(lon.toFixed(6)), lat: Number(lat.toFixed(6)) })); this.left = 'places'; this.pick({ kind: what, id }); this.leftPanel();
+  }
   press(p, e, on) {
     if (!p) { if (this.tool === 'select') this.pick(null); return; }
     const t = this.tool;
-    if (t === 'select') { const h = this.hit(e, on); this.pick(h); if (!h) this.look(p); return; }
+    if (t === 'select') { const h = this.hit(e, on) ?? this.houseAt(p); this.pick(h); if (!h) this.look(p); return; }
     if (t === 'area-new') { if (on === 'flat') return; say(L('영역은 지도에서 끌어서 그립니다.', 'Draw the area by dragging on the map.')); return; }
     if (t === 'mark') { const m = { id: stamp(), name: L(`표식 ${this.doc.marks.length + 1}`, `Mark ${this.doc.marks.length + 1}`), lon: p.lon, lat: p.lat, color: COLORS.mark }; this.change((d) => d.marks.push(m)); this.heights(); this.pick({ kind: 'mark', id: m.id }); return; }
     if (t === 'sight') { this.addShape('sight', [[p.lon, p.lat]], { eye: 1.7, reach: 20 }); return; }
@@ -340,6 +368,8 @@ class App {
     const list = [...doc.ways.map((w) => ({ kind: 'line', points: w.points, color: w.color, on: sel?.id === w.id, dots: false })), ...doc.shapes.map((s) => ({ kind: s.kind, points: s.points, color: s.color, on: sel?.id === s.id, text: this.textFor(s) })), ...doc.marks.map((m) => ({ kind: 'mark', points: [[m.lon, m.lat]], color: m.color, name: m.name, on: sel?.id === m.id }))];
     const d = this.draft;
     if (d) { const p = this.pointer && d.points.length ? [...d.points, [this.pointer.lon, this.pointer.lat]] : d.points; list.push({ kind: d.kind, points: p, color: COLORS[d.kind], text: p.length > 1 && d.kind !== 'area' ? length(ask('distance', { points: p }).length) : '' }); }
+    for (const b of doc.buildings) list.push({ kind: 'area', points: this.outline(b), color: b.color, on: sel?.id === b.id, dots: false, flat: true });
+    for (const f of doc.relief) if (sel?.id === f.id) list.push({ kind: 'area', points: this.outline({ ...f, w: f.r * 2, d: f.r * 2 + (f.length ?? 0), shape: f.length ? 'box' : 'round' }), color: '#8a6d3b', on: true, dots: false, flat: true });
     this.flat.list = list;
     this.flat.spot = this.cross ?? (this.spot ? [this.spot.lon, this.spot.lat] : null);
     this.flat.draw();
@@ -347,7 +377,7 @@ class App {
     const v = this.v3; const { land: l } = v; const pieces = []; const tags = [];
     const step = Math.max(l.w / (l.nx - 1), l.h / (l.ny - 1)) * 1.5; const lift = l.h * 0.0006;
     for (const s of list) {
-      if (s.kind === 'mark' || !s.points.length) continue;
+      if (s.flat || s.kind === 'mark' || !s.points.length) continue;
       const q = s.points.map((p) => this.xy(p)); if (s.kind === 'area' && q.length > 2) q.push(q[0]);
       const c = [1, 3, 5].map((i) => parseInt(s.color.slice(i, i + 2), 16) / 255);
       for (let i = 0; i + 1 < q.length; i++) { const [a, b] = [q[i], q[i + 1]]; const n = Math.min(800, Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / step))); let was = null; for (let k = 0; k <= n; k++) { const [x, y] = [a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n]; const now = v.inside(x, y) ? [x / v.size, y / v.size, v.heightAt(x, y) + lift] : null; if (was && now) pieces.push(...was, ...now, ...c, 1); was = now; } }
@@ -484,14 +514,16 @@ class App {
     const line = '<i class="line"></i>';
     const map = this.source(this.doc.map); const look = LOOK.find((l) => l[0] === o.mode);
     const work = at ? '' : `${line}<span class="group">${small('undo', 'undo', '실행 취소', 'Undo', 'Ctrl+Z', { off: !this.past.length })}${small('redo', 'redo', '다시 실행', 'Redo', 'Ctrl+Y', { off: !this.next.length })}</span>${line}<span class="group" id="tools" role="toolbar" aria-label="${L('도구', 'Tools')}">${TOOLS.map(([id, g, ko, en]) => small(`tool-${id}`, g, ko, en, keyOf(s, id), { on: this.tool === id })).join('')}</span>${line}<span class="segment" role="group" aria-label="${L('보기', 'View')}">${[['map', 'map', '지도', 'Map'], ['split', 'split', '나란히', 'Both'], ['3d', 'cube', '3D', '3D']].map(([id, g, ko, en], i) => small(`view-${id}`, g, ko, en, i + 1, { on: this.view === id })).join('')}</span>${pick('basemap', L('바탕 지도', 'Base map'), icon(map?.icon === 'map' ? 'layers' : map?.icon ?? 'layers'), nameOf(map))}${pick('modes', L('3D 겉모습', 'Surface in 3D'), icon(look[1] === 'map' ? 'image' : look[1]), L(look[2], look[3]))}${line}<span class="group">${small('switch-rulers', 'ruler', '눈금자', 'Rulers', '', { on: s.rulers })}${small('switch-scaleBar', 'scalebar', '축척', 'Scale', '', { on: s.scaleBar })}${small('grid', 'fivegrid', '거리 격자', 'Grid of distances', '', { on: s.grid })}${small('switch-degrees', 'degrees', '경위도 선', 'Latitude and longitude', '', { on: s.degrees })}${small('toggle-contours', 'contour', '등고선', 'Contours', '', { on: o.contours })}${small('toggle-shadows', 'shadow', '음영과 그림자', 'Shading and shadows', '', { on: o.shadows })}${small('toggle-town', 'city', '건물', 'Buildings', '', { on: o.town })}${small('toggle-names', 'text', '지명', 'Names', '', { on: o.names })}</span>${line}<span class="group">${small('sun', 'sun', '태양과 날짜', 'Sun and date', '', { on: this.bottom === 'sun' && s.bottom })}${small('make', 'make3d', '3D 만들기', 'Make it 3D', 'F5', { cls: this.stale && !this.making ? 'primary' : '' })}</span>`;
-    $('#bar').innerHTML = `<span class="group">${small('new', 'file', '새 지도', 'New map', 'Ctrl+N')}${small('open', 'open', '열기', 'Open', 'Ctrl+O')}${small('save', 'save', '저장', 'Save', 'Ctrl+S', { off: at })}${at ? '' : small('print', 'print', '인쇄', 'Print', 'Ctrl+P')}</span>${work}<span class="grow"></span><span class="group">${pick('theme', L('테마 고르기', 'Choose a theme'), swatch, themeName(theme.id, lang()))}${small('nexttheme', 'palette', '다음 테마로', 'Next theme')}</span>${line}<span class="group"><button type="button" class="btn" data-act="language" title="${L('Switch to English', '한국어로 바꾸기')}" aria-label="${L('English', '한국어')}">${switchFlag(lang())}</button>${small('settings', 'gear', '설정', 'Settings')}${small('about', 'info', '정보', 'About')}</span>`;
+    const brain = `<span class="group">${small('ai', 'ai', 'AI로 3D 만들기', 'Make it 3D with AI')}${pick('models', `${L('쓸 AI 모델', 'The AI in use')}: ${this.model ? `${this.model.name} · ${this.model.model}` : L('AI 없음', 'No AI')}`, icon('brain'), this.model?.model ?? L('AI 없음', 'No AI'))}</span>${line}`;
+    $('#bar').innerHTML = `<span class="group">${small('new', 'file', '새 지도', 'New map', 'Ctrl+N')}${small('open', 'open', '열기', 'Open', 'Ctrl+O')}${small('save', 'save', '저장', 'Save', 'Ctrl+S', { off: at })}${at ? '' : small('print', 'print', '인쇄', 'Print', 'Ctrl+P')}</span>${work}<span class="grow"></span>${brain}<span class="group">${pick('theme', L('테마 고르기', 'Choose a theme'), swatch, themeName(theme.id, lang()))}${small('nexttheme', 'palette', '다음 테마로', 'Next theme')}</span>${line}<span class="group"><button type="button" class="btn" data-act="language" title="${L('Switch to English', '한국어로 바꾸기')}" aria-label="${L('English', '한국어')}">${switchFlag(lang())}</button>${small('settings', 'gear', '설정', 'Settings')}${small('about', 'info', '정보', 'About')}</span>`;
     this.fitBar();
   }
   /** The toolbar takes one row: the words of its lists go first, then the room between. */
   fitBar() {
     const bar = $('#bar');
     const full1 = () => { const kids = [...bar.children].filter((x) => x.offsetWidth && !x.matches('.grow')); return kids.length && kids.at(-1).getBoundingClientRect().right > bar.getBoundingClientRect().right - 3; };
-    for (const fit of [0, 1, 2, 3]) { bar.dataset.fit = fit; if (!full1()) break; }
+    // The name of the AI in use stays longest.
+    for (const [fit, ai] of [[0, 1], [1, 1], [2, 1], [3, 1], [2, 0], [3, 0], [4, 0]]) { bar.dataset.fit = fit; bar.toggleAttribute('data-ai', !!ai); if (!full1()) break; }
   }
   setTool(t) {
     this.tool = t; this.draft = null;
@@ -642,6 +674,11 @@ class App {
     const good = (p) => Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1]);
     const color = (c, k) => (/^#[0-9a-f]{6}$/i.test(c) ? c : COLORS[k]);
     const doc = this.fresh({ ...rest, name: String(rest.name ?? ''), overlays: list('overlays').filter((o) => typeof o === 'string'), views: list('views'), marks: list('marks').filter((m) => good([m.lon, m.lat])).map((m) => ({ ...m, color: color(m.color, 'mark') })), shapes: list('shapes').filter((s) => panels.KINDS[s.kind] && Array.isArray(s.points) && s.points.every(good)).map((s) => ({ ...s, color: color(s.color, s.kind) })), ways: list('ways').filter((s) => Array.isArray(s.points) && s.points.every(good)).map((s) => ({ ...s, color: color(s.color, 'way') })) });
+    // What was put on the land: numbers where numbers belong, known kinds only.
+    const sure = (x, usual) => { for (const [k, v] of Object.entries(usual)) if (!Number.isFinite(x[k])) x[k] = v; return { ...x, name: String(x.name ?? '') }; };
+    doc.ground = ['real', 'flat', 'sea'].includes(rest.ground) ? rest.ground : 'real';
+    doc.relief = list('relief').filter((x) => good([x?.lon, x?.lat])).map((x) => sure({ ...x, kind: panels.RELIEF[x.kind] ? x.kind : 'hill' }, { r: 500, h: 100, length: 0, turn: 0, rough: 0.35 }));
+    doc.buildings = list('buildings').filter((x) => good([x?.lon, x?.lat])).map((x) => sure({ ...x, shape: panels.SHAPES[x.shape] ? x.shape : 'box', color: color(x.color, 'building') }, { w: 30, d: 30, h: 20, from: 0, turn: 0, taper: 1 }));
     if (!/^\d{4}-\d\d-\d\d$/.test(doc.date)) doc.date = time.today('UTC');
     doc.minutes = Math.min(1439, Math.max(0, Number(doc.minutes) || 0));
     if (!LOOK.some((l) => l[0] === doc.look.mode)) doc.look.mode = 'map';
@@ -696,7 +733,7 @@ class App {
       case 'pick': { const [kind, ...id] = more; this.pick({ kind, id: id.join('-') }); this.reveal(); break; }
       case 'unpick': this.pick(null); break;
       case 'unspot': this.spot = null; this.show2(); this.rightPanel(); break;
-      case 'drop': { const [kind, ...id] = more; this.change((d) => { const k = { mark: 'marks', shape: 'shapes', way: 'ways', view: 'views' }[kind]; d[k] = d[k].filter((x) => x.id !== id.join('-')); }); if (this.sel?.id === id.join('-')) this.pick(null); break; }
+      case 'drop': { const [kind, ...id] = more; this.change((d) => { const k = LISTS[kind]; d[k] = d[k].filter((x) => x.id !== id.join('-')); }); if (this.sel?.id === id.join('-')) this.pick(null); break; }
       case 'delete': if (this.sel) this.run(`drop-${this.sel.kind}-${this.sel.id}`); else say(L('먼저 표식이나 잰 것을 고르세요.', 'Choose a mark or a measure first.'), true); break;
       case 'keepview': { if (this.stale) break; const n = this.doc.views.length + 1; const c = { ...this.v3.camera }; this.change((d) => d.views.push({ id: stamp(), name: L(`장면 ${n}`, `View ${n}`), camera: c, date: d.date, minutes: d.minutes })); say(L('지금 장면을 담았습니다. ‘장소’ 패널에서 다시 봅니다.', 'View kept. Find it under Places.')); break; }
       case 'goview': { const v = this.doc.views.find((x) => x.id === rest); if (this.view === 'map') this.show('split'); this.change((d) => { d.date = v.date ?? d.date; d.minutes = v.minutes ?? d.minutes; }, { undo: false }); this.v3.home(v.camera); break; }
@@ -714,6 +751,9 @@ class App {
       case 'theme': showMenu(THEMES.map((t) => ({ swatch: t.swatch, label: themeName(t.id, lang()), checked: t.id === this.s.theme, run: () => this.wear(t.id) })), $('[data-act=theme]'), 'two'); break;
       case 'nexttheme': { const t = nextThemeId(this.s.theme); this.wear(t === CUSTOM ? THEMES[0].id : t); break; }
       case 'language': this.keep({ language: lang() === 'ko' ? 'en' : 'ko' }); setLanguage(this.s.language); this.relabel(); break;
+      case 'ai': wishWindow(this, rest); break;
+      case 'models': this.modelMenu(); break;
+      case 'raise': { const r = this.doc.region; const p = this.spot ?? r; this.raise(rest, p.lon, p.lat); break; }
       case 'settings': settings(this, rest || 'general'); break;
       case 'about': this.about(); break;
       case 'sources': this.about2(); break;
@@ -728,6 +768,11 @@ class App {
     const p = it.points ?? [[it.lon, it.lat]]; const [xs, ys] = [p.map((q) => q[0]), p.map((q) => q[1])]; const mid = [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2];
     const q = this.flat.toScreen(...mid); if (this.flat.w && (q[0] < 40 || q[1] < 40 || q[0] > this.flat.w - 40 || q[1] > this.flat.h - 40)) this.flat.show(...mid);
     if (this.v3?.land && this.view !== 'map') { const [x, y] = this.xy(mid); if (this.v3.inside(x, y)) this.v3.flyTo(x, y); }
+  }
+  /** The AI that is asked: those that are set up, the built-in rules, and the way to the settings. */
+  modelMenu() {
+    const use = (id) => () => { this.keep({ model: id }); this.bar(); };
+    showMenu([...this.s.models.filter(ready).map((m) => ({ icon: 'brain', label: `${m.name} · ${m.model}`, checked: this.model?.id === m.id, run: use(m.id) })), { icon: 'log', label: L('AI 없이 내장 규칙만', 'Built-in rules, no AI'), checked: !this.model, run: use('') }, null, { icon: 'gear', label: L('AI 연결 설정…', 'Connect an AI…'), run: () => this.run('settings-ai') }], $('[data-act=models]'));
   }
   wear(id) { this.keep({ theme: id }); this.theme(); this.bar(); }
   relabel() {
@@ -752,7 +797,7 @@ class App {
     const m = (act, glyph, ko, en, key = '', more = {}) => ({ icon: glyph, label: L(ko, en), key, run: () => this.run(act), ...more });
     const work = this.view !== 'start'; const only = (l) => (work ? l : []); const no = { disabled: this.stale };
     const items = {
-      file: [m('new', 'file', '새 지도', 'New map', 'Ctrl+N'), m('open', 'open', '열기…', 'Open…', 'Ctrl+O'), m('home', 'home', '시작 화면', 'Start page'), ...only([null, m('save', 'save', '저장', 'Save', 'Ctrl+S'), ...(desk.desktop ? [m('saveas', 'saveas', '다른 이름으로 저장…', 'Save as…', 'Ctrl+Shift+S')] : []), m('print', 'print', '인쇄…', 'Print…', 'Ctrl+P', no), null, m('import-ways', 'route', '경로 열기: GPX, KML, GeoJSON…', 'Open a track: GPX, KML, GeoJSON…'), m('import-heights', 'import', '고도 파일 열기: GeoTIFF, HGT, ASC…', 'Open heights: GeoTIFF, HGT, ASC…'), null, m('export-stl', 'print3d', '3D 프린트용 STL…', 'STL for 3D printing…', '', no), m('export-glb', 'cube', '3D 모델 GLB (지도 입힘)', '3D model GLB with the map', '', no), m('export-obj', 'form', '3D 모델 OBJ', '3D model OBJ', '', no), m('export-tif', 'terrain', '고도 GeoTIFF', 'Heights as GeoTIFF', '', no), m('export-png16', 'shade', '고도 그림 PNG (16비트)', 'Height picture PNG (16 bit)', '', no), m('export-asc', 'table', '고도 표 ASC', 'Heights as ASC', '', no), m('export-dxf', 'contour', '등고선 DXF', 'Contours as DXF', '', no), m('export-geojson', 'globe', '등고선 GeoJSON', 'Contours as GeoJSON', '', no), null, m('export-picture', 'image', '3D 그림 PNG', 'Picture of the 3D view', '', no), m('export-flat', 'map', '지도 그림 PNG', 'Picture of the map')])],
+      file: [m('new', 'file', '새 지도', 'New map', 'Ctrl+N'), m('open', 'open', '열기…', 'Open…', 'Ctrl+O'), m('home', 'home', '시작 화면', 'Start page'), m('ai', 'ai', 'AI로 3D 만들기…', 'Make it 3D with AI…'), ...only([null, m('save', 'save', '저장', 'Save', 'Ctrl+S'), ...(desk.desktop ? [m('saveas', 'saveas', '다른 이름으로 저장…', 'Save as…', 'Ctrl+Shift+S')] : []), m('print', 'print', '인쇄…', 'Print…', 'Ctrl+P', no), null, m('import-ways', 'route', '경로 열기: GPX, KML, GeoJSON…', 'Open a track: GPX, KML, GeoJSON…'), m('import-heights', 'import', '고도 파일 열기: GeoTIFF, HGT, ASC…', 'Open heights: GeoTIFF, HGT, ASC…'), null, m('export-stl', 'print3d', '3D 프린트용 STL…', 'STL for 3D printing…', '', no), m('export-glb', 'cube', '3D 모델 GLB (지도 입힘)', '3D model GLB with the map', '', no), m('export-obj', 'form', '3D 모델 OBJ', '3D model OBJ', '', no), m('export-tif', 'terrain', '고도 GeoTIFF', 'Heights as GeoTIFF', '', no), m('export-png16', 'shade', '고도 그림 PNG (16비트)', 'Height picture PNG (16 bit)', '', no), m('export-asc', 'table', '고도 표 ASC', 'Heights as ASC', '', no), m('export-dxf', 'contour', '등고선 DXF', 'Contours as DXF', '', no), m('export-geojson', 'globe', '등고선 GeoJSON', 'Contours as GeoJSON', '', no), null, m('export-picture', 'image', '3D 그림 PNG', 'Picture of the 3D view', '', no), m('export-flat', 'map', '지도 그림 PNG', 'Picture of the map')])],
       edit: [m('undo', 'undo', '실행 취소', 'Undo', 'Ctrl+Z', { disabled: !this.past.length }), m('redo', 'redo', '다시 실행', 'Redo', 'Ctrl+Y', { disabled: !this.next.length }), null, ...TOOLS.map(([t, g, ko, en]) => m(`tool-${t}`, g, ko, en, keyOf(this.s, t), { checked: this.tool === t })), null, m('area-fit', 'fit', '보이는 지도를 영역으로', 'Take what the map shows'), m('make', 'make3d', '3D 만들기', 'Make it 3D', 'F5'), m('keepview', 'camera', '지금 3D 장면 담기', 'Keep this 3D view', '', no), m('delete', 'trash', '고른 것 지우기', 'Delete what is chosen', 'Del', { disabled: !this.sel })],
       view: [...only([m('view-map', 'map', '지도', 'Map', '1', { checked: this.view === 'map' }), m('view-split', 'split', '나란히', 'Both', '2', { checked: this.view === 'split' }), m('view-3d', 'cube', '3D', '3D', '3', { checked: this.view === '3d' }), null, m('fit', 'fit', '영역에 맞추기', 'Fit the area', 'Home'), m('north', 'north', '북쪽이 위로', 'North up', 'N'), m('above', 'floor', '바로 위에서', 'From above'), m('corner', 'mountain', '비스듬히', 'From a corner'), null, ...LOOK.slice(1).map(([i, g, ko, en]) => m(`mode-${i}`, g, ko, en, '', { checked: this.doc.look.mode === i })), m('mode-map', 'image', '지도 입히기', 'The map', '', { checked: this.doc.look.mode === 'map' }), null, m('sun', 'sun', '태양과 날짜', 'Sun and date'), m('sun-play', 'play', '하루 돌려 보기', 'Play the day'), null]), m('nexttheme', 'palette', '다음 테마로', 'Next theme'), { flag: switchFlag(lang()), label: L('English', '한국어'), run: () => this.run('language') }],
       help: [m('tutorial', 'learn', '튜토리얼 시작', 'Start the tutorial'), m('lessons', 'lesson', '튜토리얼 문서', 'Tutorial document'), m('guide', 'guide', '사용 설명서', 'User’s guide'), m('keys', 'shortcuts', '단축키', 'Shortcuts', 'F1'), m('sources', 'layers', '지도 출처', 'Sources of the maps'), m('about', 'info', '프로그램 정보', 'About')],
@@ -761,12 +806,14 @@ class App {
   }
   /** What fits the place or the thing under the mouse, as rows of pictures. */
   placeMenu(p, e, on) {
-    const h = p && this.hit(e, on); if (h) this.pick(h); else if (p) this.look(p);
+    const moving = p && ['building', 'relief'].includes(this.sel?.kind) ? this.chosen() : null;
+    const h = p && (this.hit(e, on) ?? this.houseAt(p)); if (h) this.pick(h); else if (p) this.look(p);
     const it = h && this.chosen();
+    const here0 = p && (() => { const [lon, lat] = [Number(p.lon.toFixed(6)), Number(p.lat.toFixed(6))]; return [t('city', '여기에 건물 세우기', 'Put up a building here', () => this.raise('building', lon, lat)), t('mountain', '여기에 언덕 만들기', 'Raise a hill here', () => this.raise('relief', lon, lat)), ...(moving ? [t('swap', `‘${moving.name}’ 여기로 옮기기`, `Move ${moving.name} here`, () => this.change(() => { const o = this.doc[LISTS[moving.kind && !moving.shape ? 'relief' : 'building']].find((x) => x.id === moving.id); if (o) Object.assign(o, { lon, lat }); }))] : [])]; });
     const t = (glyph, ko, en, run) => ({ glyph, label: L(ko, en), run });
     const here = p ? [Number(p.lon.toFixed(6)), Number(p.lat.toFixed(6))] : null;
     const rows = it ? [[t('search', '가까이 보기', 'Bring into view', () => this.reveal()), ...(h.kind === 'mark' ? [t('viewshed', '여기서 보이는 범위', 'What is seen from here', () => this.addShape('sight', [[it.lon, it.lat]], { eye: 1.7, reach: 20 }))] : []), ...(it.kind === 'line' || it.kind === 'cut' || h.kind === 'way' ? [t('profile', '단면 보기', 'Show the section', () => this.open('cut')), t('export', '단면 CSV', 'Section as CSV', () => files.csv(this))] : []), t('trash', '지우기', 'Delete', () => this.run('delete'))]]
-      : p ? [[t('mark', '표식 꽂기', 'Mark here', () => { const m = { id: stamp(), name: L(`표식 ${this.doc.marks.length + 1}`, `Mark ${this.doc.marks.length + 1}`), lon: here[0], lat: here[1], color: COLORS.mark }; this.change((d) => d.marks.push(m)); this.heights(); this.pick({ kind: 'mark', id: m.id }); }), t('viewshed', '여기서 보이는 범위', 'What is seen from here', () => this.addShape('sight', [here], { eye: 1.7, reach: 20 })), t('newarea', '여기를 영역 가운데로', 'Centre the area here', () => this.change((d) => { [d.region.lon, d.region.lat] = here; })), t('copy', '좌표 복사', 'Copy the coordinates', () => this.copy(`${here[1]}, ${here[0]}`))],
+      : p ? [[t('mark', '표식 꽂기', 'Mark here', () => { const m = { id: stamp(), name: L(`표식 ${this.doc.marks.length + 1}`, `Mark ${this.doc.marks.length + 1}`), lon: here[0], lat: here[1], color: COLORS.mark }; this.change((d) => d.marks.push(m)); this.heights(); this.pick({ kind: 'mark', id: m.id }); }), t('viewshed', '여기서 보이는 범위', 'What is seen from here', () => this.addShape('sight', [here], { eye: 1.7, reach: 20 })), t('newarea', '여기를 영역 가운데로', 'Centre the area here', () => this.change((d) => { [d.region.lon, d.region.lat] = here; })), t('copy', '좌표 복사', 'Copy the coordinates', () => this.copy(`${here[1]}, ${here[0]}`))], here0(),
         [...(on === 'three' ? [t('search', '가까이 날아가기', 'Fly closer', () => { const [x, y] = this.xy(here); this.v3.flyTo(x, y, this.v3.camera.far * this.v3.size / 1.35 * 0.45); }), t('flood', '물을 이 높이로', 'Water up to here', () => { const [x, y] = this.xy(here); const z = Math.round(this.v3.heightAt(x, y)); this.change((d) => { d.look.water = true; d.look.level = z; }); }), t('camera', '장면 담기', 'Keep this view', () => this.run('keepview'))] : [t('search', '확대', 'Zoom in', () => { const r = e.target.getBoundingClientRect(); this.flat.zoomBy(1.5, e.clientX - r.left, e.clientY - r.top); }), t('fit', '영역에 맞추기', 'Fit the area', () => this.run('fit'))])]]
         : [[t('fit', '영역에 맞추기', 'Fit the area', () => this.run('fit')), t('north', '북쪽이 위로', 'North up', () => this.run('north')), t('mountain', '비스듬히', 'From a corner', () => this.run('corner'))]];
     this.strip(it ? it.name : p ? spot(p.lon, p.lat) : L('3D 보기', '3D view'), rows, { x: e.clientX, y: e.clientY });

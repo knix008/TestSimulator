@@ -6,8 +6,8 @@ const checks = {
   'a map is saved and comes back as it was': async () => {
     await land({ overlays: ['places'] }); app.change((d) => { d.marks.push({ id: 'a', name: '가', lon: 127.5, lat: 37.5, color: '#e0362c' }); d.look.up = 2; }); await app.keepFile(); must(app.saved && saved.name === 'test.mygeo', saved?.name); const was = JSON.parse(saved.data); await app.openFile('x.mygeo', bytes(saved.data)); await made(); const now = JSON.parse(app.textOf()); for (const d of [was, now]) for (const m of d.marks) delete m.z; for (const k of ['region', 'map', 'overlays', 'height', 'date', 'minutes', 'marks', 'look', 'zone']) must(JSON.stringify(was[k]) === JSON.stringify(now[k]), `${k} differs`); for (const k of ['turn', 'tilt', 'far']) close(now.camera[k], was.camera[k], 0.5, k);
   },
-  'the forty examples are files that open from the start page': async () => {
-    const { EXAMPLES, fileOf } = await import('/src/examples.js'); must(EXAMPLES.length === 40, `${EXAMPLES.length} examples`);
+  'the sixty-five examples are files that open from the start page': async () => {
+    const { EXAMPLES, fileOf } = await import('/src/examples.js'); must(EXAMPLES.length === 65, `${EXAMPLES.length} examples`);
     for (const e of EXAMPLES) {
       const d = app.read(await (await fetch(fileOf(e))).text());
       must(d.name === e.ko && d.marks.length && d.shapes.length && d.views.length === 3, `${e.id}: ${JSON.stringify(d).slice(0, 120)}`);

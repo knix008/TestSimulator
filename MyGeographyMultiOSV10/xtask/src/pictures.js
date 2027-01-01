@@ -36,7 +36,7 @@ if (KIND === 'samples') {
   const way = shape('s1', 'line', '가운데에서 가장 높은 곳까지', 'From the middle to the highest point', '#e8820c', [at(0, 0), peak]);
   const k = Math.min(l.w, l.h) >= 6000 ? 1000 : 500;
   const square = shape('s2', 'area', `가운데 ${k === 1000 ? 1 : 0.25} km²`, `${k === 1000 ? 1 : 0.25} km² in the middle`, '#2f8f4a', [at(-k / 2, -k / 2), at(k / 2, -k / 2), at(k / 2, k / 2), at(-k / 2, k / 2)]);
-  const shapes = { korea: [across], towns: [way, square], world: [across, sight], fire: [across], dry: [along], ice: [along], sea: [across, sight], cities: [way, square] }[e.group];
+  const shapes = { korea: [across], world: [across, sight], fire: [across], dry: [along], ice: [along], sea: [across, sight] }[e.group] ?? [way, square];
   const time = await import('/src/time.js'); const clock = (t, other) => (t === null ? other : Math.round(time.minutesOf(app.zone(), t)));
   const day = { rise: clock(app.day.rise, 240), set: clock(app.day.set, 1320) }; if (day.set < day.rise) day.set = 1420;
   const min = (v) => Math.round(Math.min(1439, Math.max(0, v)));

@@ -15,7 +15,7 @@ fn host() -> &'static str {
     if cfg!(windows) { "win" } else if cfg!(target_os = "macos") { "mac" } else { "linux" }
 }
 
-fn target_dir() -> PathBuf {
+pub fn target_dir() -> PathBuf {
     std::env::var_os("CARGO_TARGET_DIR").map_or_else(|| root().join("target"), PathBuf::from)
 }
 

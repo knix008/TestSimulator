@@ -9,5 +9,6 @@ authors.workspace = true
 earcutr = "0.5"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
 roxmltree = "0.21"
-serde_json = "1"
+# The form an AI fills in keeps its order: first the area, then what stands in it.
+serde_json = { version = "1", features = ["preserve_order"] }
 tiff = "0.11"
