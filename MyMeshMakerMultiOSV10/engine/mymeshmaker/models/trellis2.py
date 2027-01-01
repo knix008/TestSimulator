@@ -62,6 +62,7 @@ class Trellis2(ModelSpec):
         option("steps", "number", 12, min=4, max=30, step=1, integer=True),
         option("texture", "bool", True),
         option("metal", "select", "correct", choices=[{"value": "correct"}, {"value": "keep"}, {"value": "none"}]),
+        option("matchBrightness", "bool", True),
         option("seed", "number", 42, min=0, max=2147483647, step=1, integer=True),
     ]
 
@@ -105,6 +106,10 @@ class Trellis2(ModelSpec):
             mesh = mesh if not isinstance(mesh, list) else max(mesh, key=lambda m: len(m.faces))
             if meshops.set_metal(mesh, options["metal"]):
                 engine.log.info("The model called the whole surface metal; it was made matt (option: metal).")
+            if options["matchBrightness"] and options["texture"]:
+                gamma = meshops.match_brightness(mesh, image)
+                if gamma > 1:
+                    engine.log.info(f"The colours were darker than the picture; they were lifted (gamma {gamma:.2f}, option: matchBrightness).")
             return mesh
         finally:
             shutil.rmtree(work, ignore_errors=True)

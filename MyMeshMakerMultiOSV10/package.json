@@ -1,7 +1,7 @@
 {
   "name": "mymeshmaker",
   "productName": "MyMeshMaker",
-  "version": "1.0.0",
+  "version": "1.0.2",
   "description": "Cross-platform (Web / Windows / macOS / Linux) maker of 3D models from an image, text, a video or photos, run locally with a check of the free GPU memory: textures, remeshing, skeletons and motions, a converter for many 3D formats and 3MF / STL export for 3D printers",
   "author": {
     "name": "SHKWON",
@@ -10,8 +10,8 @@
   "license": "MIT",
   "private": true,
   "scripts": {
-    "postinstall": "node scripts/sync-public-svgs.mjs && node scripts/sync-doc.mjs && node scripts/sync-samples.mjs && node scripts/generate-build-info.mjs",
-    "prepare:assets": "node scripts/ensure-deps.mjs && node scripts/sync-public-svgs.mjs && node scripts/sync-doc.mjs && node scripts/sync-samples.mjs && node scripts/generate-build-info.mjs",
+    "postinstall": "node scripts/sync-public-svgs.mjs && node scripts/sync-doc.mjs && node scripts/sync-samples.mjs && node scripts/sync-codecs.mjs && node scripts/generate-build-info.mjs",
+    "prepare:assets": "node scripts/ensure-deps.mjs && node scripts/sync-public-svgs.mjs && node scripts/sync-doc.mjs && node scripts/sync-samples.mjs && node scripts/sync-codecs.mjs && node scripts/generate-build-info.mjs",
     "ensure:deps": "node scripts/ensure-deps.mjs",
     "clean": "node scripts/clean.mjs",
     "clean:all": "node scripts/clean.mjs --all",

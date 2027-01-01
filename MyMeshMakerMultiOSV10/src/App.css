@@ -414,6 +414,8 @@ body {
   padding: 7px 9px; border: none; border-radius: 7px; background: transparent;
   color: var(--text); font: inherit; font-size: 12.5px; text-align: left; cursor: pointer;
 }
+.dd-list.two { column-count: 2; column-gap: 6px; }
+.dd-list.two > li { break-inside: avoid; }
 .dd-item:hover { background: var(--bg-3); }
 .dd-item.active { background: var(--bg-3); color: var(--accent); }
 .dd-name { flex: none; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -853,6 +855,19 @@ p.hint.dir-hint { margin-left: 0; margin-bottom: 8px; }
 /* Program-info rows sit flush with no separator line between items. */
 .about-kv tr + tr th, .about-kv tr + tr td { border-top: none; }
 .about-formats-title { margin: 16px 0 6px; font-size: 13px; }
+.about-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 26px; align-items: start; }
+.about-split .about-formats-title:first-child { margin-top: 0; }
+.about-types { width: 100%; font-size: 12px; border-collapse: collapse; table-layout: fixed; }
+.about-types th, .about-types td { padding: 1px 6px; text-align: left; border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent); font-weight: normal; overflow-wrap: anywhere; }
+.about-types thead th { color: var(--muted); font-size: 11px; }
+.about-types :is(th, td):nth-child(1) { width: 28%; }
+.about-types :is(th, td):nth-child(2) { width: 36%; }
+.about-types :is(th, td):is(:nth-child(3), :nth-child(4)) { width: 9%; text-align: center; white-space: nowrap; }
+.about-types tbody td:nth-child(2), .about-list { color: var(--text-dim); font-family: ui-monospace, Consolas, monospace; font-size: 11.5px; }
+.about-types .ok { color: var(--ok); }
+.about-split .kv :is(th, td) { padding-top: 4px; padding-bottom: 4px; }
+.about-list { margin: 0; line-height: 1.6; }
+@container (max-width: 760px) { .about-split { grid-template-columns: minmax(0, 1fr); } .about-split > :last-child { margin-top: 16px; } }
 .about-formats { width: 100%; font-size: 12px; }
 .about-formats th { white-space: nowrap; }
 .about-formats .about-ext { color: var(--text-dim); font-family: ui-monospace, Consolas, monospace; font-size: 11.5px; word-break: break-word; }

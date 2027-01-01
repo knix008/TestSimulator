@@ -29,7 +29,7 @@
     "license": "MIT",
     "category": "GraphicsAndDesign",
     "shortDescription": "3D models from pictures, words and video",
-    "longDescription": "Make 3D models from a picture, a description, a video or several photos on this computer; retexture, remesh, rig and animate them, prepare them for 3D printing; view 3D files on an endless grid with axes, rulers and movable lights, save them as GLB, glTF, OBJ, STL, PLY, USDZ and more, and export watertight 3MF / STL in millimetres for 3D printers.",
+    "longDescription": "Make 3D models from a picture, a description, a video or several photos on this computer; retexture, remesh, rig and animate them, prepare them for 3D printing; view 3D files on an endless grid with axes, rulers and movable lights, save them as GLB, glTF, FBX, OBJ, STL, PLY, USDZ and more, and export watertight 3MF / STL in millimetres for 3D printers.",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

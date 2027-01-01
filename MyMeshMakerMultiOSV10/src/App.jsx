@@ -41,7 +41,7 @@ import {
 } from './lib/platform.js';
 import {
   IMAGE_EXTENSIONS, MODEL_EXTENSIONS, IMPORT_FORMATS, isImageFile, isModelFile, formatOf, gatherFiles,
-  loadModel, exportModel, exportFormat, exportName, modelStats, baseOf, extOf, normalizeImage, imageMime,
+  loadModel, exportModel, exportFormat, exportFormatOf, EXPORT_FORMATS, exportName, modelStats, baseOf, extOf, normalizeImage, imageMime,
 } from './lib/formats.js';
 import { zipSync } from 'three/examples/jsm/libs/fflate.module.js';
 import { MAX_PHOTOS, VIDEO_EXTENSIONS, isVideoFile, runTask, videoType } from './lib/tasks.js';
@@ -615,7 +615,7 @@ export default function App() {
         setTimeout(async () => {
           try {
             const root = viewerRef.current?.exportRoot();
-            const bytes = fmt.id === 'glb' ? result.glb : await exportModel(root, fmt.id, { units: s.view?.units });
+            const bytes = fmt.id === 'glb' ? result.glb : await exportModel(root, fmt.id, { units: s.view?.units, name: image.name });
             await writeBinaryTo(target, bytes);
             log('info', t('log.autoSaved', { path: target }));
           } catch (err) { fail(err, 'save', target); }
@@ -857,24 +857,35 @@ export default function App() {
 
   // ── Saving ─────────────────────────────────────────────
   // Export: the format given (or the last one used), remembered for next
-  // time. Save (below) is always GLB and does not change that choice.
-  const exportCurrent = useCallback(async (formatId, { remember = true } = {}) => {
+  // time. Save (below) starts from GLB, offers every format in the desktop
+  // app's save dialog, and does not change that choice.
+  const exportCurrent = useCallback(async (formatId, { remember = true, choose = false } = {}) => {
     const s = settingsRef.current;
     if (!current) return;
-    const fmt = exportFormat(formatId || s.exportFormat);
+    let fmt = exportFormat(formatId || s.exportFormat);
     if (remember) setSettings((x) => ({ ...x, exportFormat: fmt.id }));
     try {
       setMessage(t('status.exporting', { fmt: fmt.name }));
       const root = viewerRef.current?.exportRoot();
       const untouched = current.format === 'glb' && fmt.id === 'glb'
         && transform.scale === 1 && transform.rotation.every((r) => r === 0) && current.bytes;
-      const bytes = untouched ? current.bytes : await exportModel(root, fmt.id, { units: s.view?.units });
-      const saved = await saveBinary({
-        defaultName: exportName(current.name, fmt.id),
-        defaultDir: s.lastDir,
-        bytes,
-        filters: [{ name: fmt.name, extensions: [fmt.ext] }],
-      });
+      const make3d = async (f) => (untouched && f.id === 'glb' ? current.bytes : exportModel(root, f.id, { units: s.view?.units, name: current.name }));
+      let saved = null;
+      if (choose && isDesktop) {
+        // Save: the file type picked in the dialog (GLB first) decides.
+        const types = EXPORT_FORMATS.filter((f, i) => EXPORT_FORMATS.findIndex((x) => x.ext === f.ext) === i);
+        saved = await api.pickSavePath({
+          defaultName: exportName(current.name, fmt.id), defaultDir: s.lastDir, filters: types.map((f) => ({ name: f.name.replace(/ \(\.\w+\)$/, ''), extensions: [f.ext] })),
+        });
+        if (saved) {
+          fmt = exportFormatOf(saved) || fmt;
+          await writeBinaryTo(saved, await make3d(fmt));
+        }
+      } else {
+        saved = await saveBinary({
+          defaultName: exportName(current.name, fmt.id), defaultDir: s.lastDir, bytes: await make3d(fmt), filters: [{ name: fmt.name, extensions: [fmt.ext] }],
+        });
+      }
       if (saved) {
         log('info', t('log.saved', { path: saved, fmt: fmt.name }));
         toast(t('status.saved', { name: baseName(saved) }), 'ok');
@@ -883,7 +894,7 @@ export default function App() {
     } catch (err) { setMessage(''); fail(err, 'save'); }
   }, [current, fail, log, setSettings, t, toast, transform]);
 
-  const saveGlb = useCallback(() => exportCurrent('glb', { remember: false }), [exportCurrent]);
+  const saveGlb = useCallback(() => exportCurrent('glb', { remember: false, choose: true }), [exportCurrent]);
 
   // ── 3D printing ────────────────────────────────────────
   // The model as shown (scale and turn included), made printable

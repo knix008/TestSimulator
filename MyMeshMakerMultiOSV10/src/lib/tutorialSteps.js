@@ -151,11 +151,11 @@ export const STEPS = [
 
   // ── Save · export · print ──
   { id: 'save', chapter: 'save', action: [], target: { label: 'toolbar.save' },
-    ko: ['저장', '파일 단추 오른쪽의 [저장](Ctrl+S)은 보이는 모델을 GLB로 저장합니다. 회전 · 배율을 바꾸지 않았으면 원래 파일 그대로 저장합니다.'],
-    en: ['Save', 'Save (Ctrl+S, right of File) writes the model in the view as GLB — byte for byte when it was not rotated or scaled.'] },
+    ko: ['저장', '파일 단추 오른쪽의 [저장](Ctrl+S)은 보이는 모델을 GLB로 저장합니다(데스크톱 앱은 저장 창에서 다른 형식도 고를 수 있습니다). 회전 · 배율을 바꾸지 않았으면 원래 파일 그대로 저장합니다.'],
+    en: ['Save', 'Save (Ctrl+S, right of File) writes the model in the view as GLB (the save dialog of the desktop app offers the other formats too) — byte for byte when it was not rotated or scaled.'] },
   { id: 'export', chapter: 'save', action: ['menu:label:toolbar.export'], target: '.dropdown',
-    ko: ['내보내기', '다른 형식으로 바꿔 저장합니다: GLB, glTF, OBJ, STL, PLY, USDZ, 3MF, AMF, DAE, VRML, VTK, 점 구름(PCD · XYZ), 그리고 화면 그림(PNG). 어떤 형식으로 연 파일이든 바꿀 수 있습니다.'],
-    en: ['Export', 'Save in another format: GLB, glTF, OBJ, STL, PLY, USDZ, 3MF, AMF, DAE, VRML, VTK, point clouds (PCD · XYZ), or the view as a PNG picture — whatever the model came in.'] },
+    ko: ['내보내기', '다른 형식으로 바꿔 저장합니다: GLB, glTF, FBX, OBJ, STL, PLY, USDZ, 3MF, AMF, DAE, VRML, X3D, VTK, OFF, DXF, 점 구름(PCD · XYZ), 그리고 화면 그림(PNG). 어떤 형식으로 연 파일이든 바꿀 수 있습니다.'],
+    en: ['Export', 'Save in another format: GLB, glTF, FBX, OBJ, STL, PLY, USDZ, 3MF, AMF, DAE, VRML, X3D, VTK, OFF, DXF, point clouds (PCD · XYZ), or the view as a PNG picture — whatever the model came in.'] },
   { id: 'print', chapter: 'save', action: ['print'], target: '.print-modal',
     ko: ['인쇄', '[인쇄](Ctrl+P)는 지금 화면, 4방향 · 6방향 한 장, 방향마다 한 장 가운데 고르고, 모델 정보 · 흰 배경 · 격자를 넣을지, 프린터 · 매수 · 용지 방향을 정해 미리 보며 인쇄합니다.'],
     en: ['Print', 'Print (Ctrl+P): the view, 4 or 6 views on a sheet, or a sheet per view, with model details, a white background or the grid; choose printer, copies and orientation, with a preview.'] },

@@ -11,17 +11,21 @@ import * as THREE from 'three';
 // statically, so a dynamic import here could not split it into its own chunk
 // (Vite warns "dynamic import will not move module into another chunk").
 import * as w from './exporters.js';
+import { canvasTextureSampler } from './print3d.js';
+import { aciColor, readOFF, readDXF, readX3D } from './readers.js';
+import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { unzipSync } from 'three/examples/jsm/libs/fflate.module.js';
 
 export const IMPORT_FORMATS = [
-  { id: 'glb', ext: ['glb'], name: 'glTF Binary' },
+  { id: 'glb', ext: ['glb', 'vrm'], name: 'glTF Binary' },
   { id: 'gltf', ext: ['gltf'], name: 'glTF' },
-  { id: 'obj', ext: ['obj'], name: 'Wavefront OBJ' },
+  { id: 'obj', ext: ['obj'], name: 'OBJ' },
   { id: 'stl', ext: ['stl'], name: 'STL' },
   { id: 'ply', ext: ['ply'], name: 'PLY' },
-  { id: 'fbx', ext: ['fbx'], name: 'Autodesk FBX' },
+  { id: 'fbx', ext: ['fbx'], name: 'FBX' },
   { id: 'dae', ext: ['dae'], name: 'COLLADA' },
   { id: '3mf', ext: ['3mf'], name: '3D Manufacturing' },
-  { id: '3ds', ext: ['3ds'], name: '3D Studio' },
+  { id: '3ds', ext: ['3ds'], name: '3DS' },
   { id: 'usdz', ext: ['usdz', 'usda', 'usdc', 'usd'], name: 'USD / USDZ' },
   { id: 'wrl', ext: ['wrl', 'vrml'], name: 'VRML' },
   { id: 'vtk', ext: ['vtk', 'vtp'], name: 'VTK' },
@@ -29,15 +33,27 @@ export const IMPORT_FORMATS = [
   { id: 'pcd', ext: ['pcd'], name: 'Point Cloud Data' },
   { id: 'xyz', ext: ['xyz'], name: 'XYZ point cloud' },
   { id: 'kmz', ext: ['kmz'], name: 'KMZ (COLLADA)' },
-  { id: 'lwo', ext: ['lwo'], name: 'LightWave' },
+  { id: 'lwo', ext: ['lwo'], name: 'LWO' },
+  { id: 'off', ext: ['off'], name: 'Object File Format' },
+  { id: 'x3d', ext: ['x3d'], name: 'X3D' },
+  { id: 'dxf', ext: ['dxf'], name: 'DXF' },
+  { id: 'vox', ext: ['vox'], name: 'Voxel (VOX)' },
+  { id: 'md2', ext: ['md2'], name: 'MD2' },
+  { id: 'drc', ext: ['drc'], name: 'Draco (DRC)' },
+  // A 3D file with the files it needs (an OBJ, its MTL and pictures).
+  { id: 'zip', ext: ['zip'], name: 'ZIP' },
 ];
 
+// `textures`: the pictures go along. Of the rest, `colors: false` keeps the
+// shape only; the others get the texture's colours per vertex.
 export const EXPORT_FORMATS = [
   { id: 'glb', ext: 'glb', name: 'glTF Binary (.glb)', mime: 'model/gltf-binary', textures: true },
   { id: 'gltf', ext: 'gltf', name: 'glTF (.gltf)', mime: 'model/gltf+json', textures: true },
-  { id: 'obj', ext: 'obj', name: 'Wavefront OBJ (.obj)', mime: 'text/plain', textures: false },
-  { id: 'stl', ext: 'stl', name: 'STL (.stl)', mime: 'model/stl', textures: false },
-  { id: 'stl-ascii', ext: 'stl', name: 'STL ASCII (.stl)', mime: 'model/stl', textures: false },
+  { id: 'fbx', ext: 'fbx', name: 'FBX (.fbx)', mime: 'application/octet-stream', textures: true },
+  { id: 'obj', ext: 'obj', name: 'OBJ (.obj)', mime: 'text/plain', textures: false },
+  { id: 'obj-zip', ext: 'zip', name: 'OBJ + MTL (.zip)', mime: 'application/zip', textures: true },
+  { id: 'stl', ext: 'stl', name: 'STL (.stl)', mime: 'model/stl', textures: false, colors: false },
+  { id: 'stl-ascii', ext: 'stl', name: 'STL ASCII (.stl)', mime: 'model/stl', textures: false, colors: false },
   { id: 'ply', ext: 'ply', name: 'PLY (.ply)', mime: 'application/octet-stream', textures: false },
   { id: 'ply-ascii', ext: 'ply', name: 'PLY ASCII (.ply)', mime: 'text/plain', textures: false },
   { id: 'usdz', ext: 'usdz', name: 'USDZ (.usdz)', mime: 'model/vnd.usdz+zip', textures: true },
@@ -45,7 +61,10 @@ export const EXPORT_FORMATS = [
   { id: 'amf', ext: 'amf', name: 'AMF (.amf)', mime: 'application/x-amf', textures: false },
   { id: 'dae', ext: 'dae', name: 'COLLADA (.dae)', mime: 'model/vnd.collada+xml', textures: false },
   { id: 'wrl', ext: 'wrl', name: 'VRML 2.0 (.wrl)', mime: 'model/vrml', textures: false },
+  { id: 'x3d', ext: 'x3d', name: 'X3D (.x3d)', mime: 'model/x3d+xml', textures: false },
   { id: 'vtk', ext: 'vtk', name: 'VTK (.vtk)', mime: 'text/plain', textures: false },
+  { id: 'off', ext: 'off', name: 'Object File Format (.off)', mime: 'text/plain', textures: false },
+  { id: 'dxf', ext: 'dxf', name: 'DXF (.dxf)', mime: 'image/vnd.dxf', textures: false },
   { id: 'pcd', ext: 'pcd', name: 'Point cloud PCD (.pcd)', mime: 'text/plain', textures: false, points: true },
   { id: 'xyz', ext: 'xyz', name: 'Point cloud XYZ (.xyz)', mime: 'text/plain', textures: false, points: true },
 ];
@@ -122,6 +141,22 @@ async function canvasPng(canvas) {
 
 export const MODEL_EXTENSIONS = IMPORT_FORMATS.flatMap((f) => f.ext);
 
+// Every 3D format once, for the program information: what can be opened, what
+// can be saved, and what a saved file keeps (textures | colors | shape | points).
+export function formatTable() {
+  const rows = IMPORT_FORMATS.map((f) => {
+    const out = EXPORT_FORMATS.find((e) => e.ext === f.ext[0]);
+    return {
+      id: f.id, name: f.name, ext: f.ext, open: true, save: !!out,
+      keeps: !out ? '' : out.textures ? 'textures' : out.points ? 'points' : out.colors === false ? 'shape' : 'colors',
+    };
+  });
+  return rows.sort((a, b) => Number(b.save) - Number(a.save));
+}
+
+// The format of a file name typed or picked in the save dialog, or null.
+export const exportFormatOf = (name) => EXPORT_FORMATS.find((f) => f.ext === extOf(name)) || null;
+
 export function extOf(name) {
   const m = /\.([^./\\]+)$/.exec(String(name || ''));
   return m ? m[1].toLowerCase() : '';
@@ -153,9 +188,9 @@ export function exportName(name, formatId) {
 const text = (data) => new TextDecoder().decode(data instanceof Uint8Array ? data : new Uint8Array(data));
 
 // The start of an AMF file as text (it may be zipped: then no unit is read).
-const amfText = (data) => {
+const amfText = (data, size = 4096) => {
   const u8 = data instanceof Uint8Array ? data : new Uint8Array(data);
-  return u8[0] === 0x50 && u8[1] === 0x4b ? '' : text(u8.subarray(0, 4096));
+  return u8[0] === 0x50 && u8[1] === 0x4b ? '' : text(u8.subarray(0, size));
 };
 
 const toArrayBuffer = (data) => {
@@ -238,15 +273,33 @@ function managerFor(files) {
   return { manager, dispose: () => blobs.forEach((u) => URL.revokeObjectURL(u)) };
 }
 
+// The 3D file in a zip and its companions, named as seen from its folder.
+function unpack(name, data) {
+  const files = unzipSync(data instanceof Uint8Array ? data : new Uint8Array(data));
+  const names = Object.keys(files).filter((n) => !n.endsWith('/') && !/(^|\/)(__MACOSX|\.)/.test(n));
+  const rank = (n) => IMPORT_FORMATS.findIndex((f) => f.id !== 'zip' && f.ext.includes(extOf(n)));
+  const main = names.filter((n) => rank(n) >= 0).sort((a, b) => rank(a) - rank(b) || a.length - b.length)[0];
+  if (!main) throw new Error(`No 3D file in ${baseOf(name)}`);
+  const dir = main.slice(0, main.lastIndexOf('/') + 1);
+  const rest = new Map();
+  for (const n of names) rest.set(n.startsWith(dir) ? n.slice(dir.length) : n, files[n]);
+  return { name: baseOf(main), data: files[main], files: rest };
+}
+
 // Parses a model. Returns { object, animations, format }.
 export async function loadModel(name, data, files = new Map()) {
   const fmt = formatOf(name);
   if (!fmt) throw new Error(`Unsupported 3D file: ${baseOf(name)}`);
+  if (fmt.id === 'zip') {
+    const inner = unpack(name, data);
+    return { ...await loadModel(inner.name, inner.data, inner.files), format: 'zip' };
+  }
   const all = new Map(files);
   all.set(baseOf(name), data);
   const { manager, dispose } = managerFor(all);
   try {
-    const result = await parse(fmt.id, name, data, manager);
+    const result = await parse(fmt.id, name, data, manager, all);
+    litAlike(result.object);
     return { ...result, format: fmt.id };
   } finally {
     // Textures have been read into images by now; give the loaders a moment.
@@ -265,6 +318,35 @@ function meshFromGeometry(geometry, points = false) {
   return new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({
     color: hasColor ? 0xffffff : 0xc8c8c8, vertexColors: hasColor, roughness: 0.7, metalness: 0.05,
   }));
+}
+
+// The loaders of the older formats make Phong and Lambert materials, which the
+// surroundings do not light: those models showed much darker than the same
+// model as glTF. They get the glTF kind of material, with what they had.
+function litAlike(object) {
+  const done = new Map();
+  const alike = (m) => {
+    if (!m || !(m.isMeshPhongMaterial || m.isMeshLambertMaterial)) return m;
+    if (!done.has(m)) {
+      const s = new THREE.MeshStandardMaterial({
+        roughness: m.isMeshPhongMaterial ? Math.min(0.9, Math.max(0.3, Math.sqrt(2 / (2 + (m.shininess || 0))))) : 0.8, metalness: 0,
+      });
+      for (const key of ['name', 'map', 'aoMap', 'aoMapIntensity', 'lightMap', 'emissiveMap', 'emissiveIntensity', 'bumpMap', 'bumpScale', 'normalMap', 'normalMapType',
+        'displacementMap', 'displacementScale', 'displacementBias', 'alphaMap', 'alphaTest', 'opacity', 'transparent', 'side', 'vertexColors', 'flatShading',
+        'wireframe', 'depthTest', 'depthWrite', 'visible', 'userData']) if (m[key] !== undefined) s[key] = m[key];
+      s.color.copy(m.color);
+      s.emissive.copy(m.emissive);
+      if (m.normalScale) s.normalScale.copy(m.normalScale);
+      done.set(m, s);
+    }
+    return done.get(m);
+  };
+  object.traverse((o) => {
+    if (!o.isMesh) return;
+    o.material = Array.isArray(o.material) ? o.material.map(alike) : alike(o.material);
+    // Coloured 3MF meshes come without normals: lit wrongly, as if white.
+    if (o.geometry.getAttribute('position') && !o.geometry.getAttribute('normal')) o.geometry = toCreasedNormals(o.geometry, THREE.MathUtils.degToRad(40));
+  });
 }
 
 // A glTF primitive with no material gets the spec's default one: fully
@@ -287,29 +369,119 @@ function plainDefaultMaterials(gltf) {
   });
 }
 
-async function parse(id, name, data, manager) {
+// What a glTF file says it needs, e.g. KHR_texture_basisu.
+function gltfExtensions(id, data) {
+  try {
+    const u8 = data instanceof Uint8Array ? data : new Uint8Array(data);
+    const view = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+    return JSON.parse(text(id === 'glb' ? u8.subarray(20, 20 + view.getUint32(12, true)) : u8)).extensionsUsed || [];
+  } catch { return []; }
+}
+
+// The decoders copied by scripts/sync-codecs.mjs.
+const CODECS = './codecs/';
+
+async function dracoLoader() {
+  const { DRACOLoader } = await import('three/examples/jsm/loaders/DRACOLoader.js');
+  return new DRACOLoader().setDecoderPath(`${CODECS}draco/`);
+}
+
+// Textures that only the graphics card can read become ordinary pictures:
+// exporting, painting and printing need their pixels.
+async function plainTextures(object, renderer) {
+  const { decompress } = await import('three/examples/jsm/utils/WebGLTextureUtils.js');
+  const done = new Map();
+  object.traverse((o) => {
+    for (const m of [].concat(o.material || [])) {
+      for (const [key, tex] of Object.entries(m)) {
+        if (!tex?.isCompressedTexture) continue;
+        if (!done.has(tex)) {
+          const plain = decompress(tex, 4096, renderer);
+          for (const k of ['channel', 'rotation', 'anisotropy']) plain[k] = tex[k];
+          for (const k of ['offset', 'repeat', 'center']) plain[k].copy(tex[k]);
+          done.set(tex, plain);
+        }
+        m[key] = done.get(tex);
+        m.needsUpdate = true;
+      }
+    }
+  });
+  for (const tex of done.keys()) tex.dispose();
+}
+
+// The colours of an AMF's vertices, which the loader leaves out: its meshes
+// have the vertices of their <mesh> in the same order.
+function amfColors(object, source) {
+  if (!/<vertex>[\s\S]{0,400}?<color>/.test(source)) return;
+  const lists = [...source.matchAll(/<vertices>([\s\S]*?)<\/vertices>/g)].map((m) => m[1].split('</vertex>').slice(0, -1));
+  const value = (s, k) => Number(new RegExp(`<${k}>\\s*([^<]+?)\\s*</${k}>`).exec(s)?.[1] ?? 1);
+  let at = 0;
+  object.traverse((o) => {
+    if (!o.isMesh) return;
+    const count = o.geometry.getAttribute('position').count;
+    while (at < lists.length && lists[at].length !== count) at++;
+    if (at >= lists.length) return;
+    const c = new THREE.Color();
+    const colors = new Float32Array(count * 3);
+    lists[at].forEach((v, i) => {
+      const s = v.slice(v.indexOf('<color>'));
+      c.setRGB(value(s, 'r'), value(s, 'g'), value(s, 'b'), THREE.SRGBColorSpace).toArray(colors, i * 3);
+    });
+    if (!lists[at].some((v) => v.includes('<color>'))) return;
+    o.geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    o.material = [].concat(o.material)[0].clone();
+    o.material.color.set(0xffffff);
+    o.material.vertexColors = true;
+  });
+}
+
+async function parse(id, name, data, manager, files) {
   const buffer = () => toArrayBuffer(data);
   switch (id) {
     case 'glb':
     case 'gltf': {
       const { GLTFLoader } = await import('three/examples/jsm/loaders/GLTFLoader.js');
       const loader = new GLTFLoader(manager);
-      const gltf = await loader.parseAsync(id === 'glb' ? buffer() : text(data), '');
-      plainDefaultMaterials(gltf);
-      return { object: gltf.scene, animations: gltf.animations || [] };
+      const uses = gltfExtensions(id, data);
+      const draco = uses.includes('KHR_draco_mesh_compression') ? await dracoLoader() : null;
+      if (draco) loader.setDRACOLoader(draco);
+      if (uses.includes('KHR_meshopt_compression')) throw new Error('KHR_meshopt_compression is not supported (EXT_meshopt_compression is)');
+      if (uses.includes('EXT_meshopt_compression')) {
+        const { MeshoptDecoder } = await import('three/examples/jsm/libs/meshopt_decoder.module.js');
+        loader.setMeshoptDecoder(MeshoptDecoder);
+      }
+      let ktx2 = null;
+      let renderer = null;
+      if (uses.includes('KHR_texture_basisu')) {
+        const { KTX2Loader } = await import('three/examples/jsm/loaders/KTX2Loader.js');
+        renderer = new THREE.WebGLRenderer({ antialias: false, preserveDrawingBuffer: true });
+        ktx2 = new KTX2Loader(manager).setTranscoderPath(`${CODECS}basis/`).detectSupport(renderer);
+        loader.setKTX2Loader(ktx2);
+      }
+      try {
+        const gltf = await loader.parseAsync(id === 'glb' ? buffer() : text(data), '');
+        plainDefaultMaterials(gltf);
+        if (renderer) await plainTextures(gltf.scene, renderer);
+        return { object: gltf.scene, animations: gltf.animations || [] };
+      } finally {
+        draco?.dispose();
+        ktx2?.dispose();
+        renderer?.dispose();
+        renderer?.forceContextLoss();
+      }
     }
     case 'obj': {
       const { OBJLoader } = await import('three/examples/jsm/loaders/OBJLoader.js');
       const { MTLLoader } = await import('three/examples/jsm/loaders/MTLLoader.js');
       const loader = new OBJLoader(manager);
       const source = text(data);
-      const lib = /^\s*mtllib\s+(.+?)\s*$/m.exec(source);
-      if (lib) {
-        try {
-          const materials = await new MTLLoader(manager).loadAsync(lib[1]);
-          materials.preload();
-          loader.setMaterials(materials);
-        } catch { /* no MTL next to it: grey material */ }
+      const lib = /^\s*mtllib\s+(.+?)\s*$/m.exec(source)?.[1].replace(/\\/g, '/').replace(/^\.\//, '');
+      const mtl = lib && [...files].find(([n]) => n.toLowerCase() === lib.toLowerCase() || baseOf(n).toLowerCase() === baseOf(lib).toLowerCase());
+      if (mtl) {
+        // Without an MTL next to it: grey material.
+        const materials = new MTLLoader(manager).parse(text(mtl[1]), '');
+        materials.preload();
+        loader.setMaterials(materials);
       }
       return { object: loader.parse(source), animations: [] };
     }
@@ -330,6 +502,10 @@ async function parse(id, name, data, manager) {
     case 'dae': {
       const { ColladaLoader } = await import('three/examples/jsm/loaders/ColladaLoader.js');
       const dae = new ColladaLoader(manager).parse(text(data), '');
+      dae.scene.traverse((o) => {
+        // The loader reads the colours but does not switch them on.
+        if (o.isMesh && o.geometry.getAttribute('color')) for (const m of [].concat(o.material)) m.vertexColors = true;
+      });
       return { object: dae.scene, animations: dae.scene.animations || [] };
     }
     case '3mf': {
@@ -358,6 +534,11 @@ async function parse(id, name, data, manager) {
       // written instead, as for every other format (the viewer's unit setting
       // says what they mean).
       const object = new AMFLoader(manager).parse(buffer());
+      // Colours are sRGB in the file; the loader takes them as linear light.
+      const made = new Set();
+      object.traverse((o) => { if (o.isMesh) for (const m of [].concat(o.material)) made.add(m); });
+      for (const m of made) if (m.color.getHexString() !== 'aaaaff') m.color.convertSRGBToLinear();
+      amfColors(object, amfText(data, Infinity));
       const unit = /<amf\b[^>]*\bunit\s*=\s*"([^"]+)"/i.exec(amfText(data))?.[1]?.toLowerCase();
       const scale ={ inch: 25.4, feet: 304.8, meter: 1000, micron: 0.001 }[unit];
       if (scale) object.scale.multiplyScalar(1 / scale);
@@ -385,17 +566,77 @@ async function parse(id, name, data, manager) {
       for (const m of lwo.meshes) group.add(m);
       return { object: group, animations: lwo.animations || [] };
     }
+    case 'off':
+    case 'dxf':
+    case 'x3d': {
+      return { object: { off: readOFF, dxf: readDXF, x3d: readX3D }[id](text(data), manager), animations: [] };
+    }
+    case 'vox': {
+      const { VOXLoader, VOXMesh } = await import('three/examples/jsm/loaders/VOXLoader.js');
+      const chunks = new VOXLoader(manager).parse(buffer());
+      if (!chunks?.length) throw new Error('Not a readable VOX file');
+      const group = new THREE.Group();
+      for (const chunk of chunks) group.add(new VOXMesh(chunk));
+      return { object: group, animations: [] };
+    }
+    case 'md2': {
+      const { MD2Loader } = await import('three/examples/jsm/loaders/MD2Loader.js');
+      const geometry = new MD2Loader(manager).parse(buffer());
+      if (!geometry) throw new Error('Not a readable MD2 file');
+      return { object: meshFromGeometry(geometry), animations: geometry.animations || [] };
+    }
+    case 'drc': {
+      const draco = await dracoLoader();
+      try {
+        const geometry = await new Promise((ok, bad) => { draco.parse(buffer(), ok, bad); });
+        return { object: meshFromGeometry(geometry, !geometry.index), animations: [] };
+      } finally { draco.dispose(); }
+    }
     default:
       throw new Error(`Unsupported 3D file: ${baseOf(name)}`);
   }
 }
 
+// `object` with every textured mesh replaced by one whose vertices carry the
+// texture's colours (the original is not touched).
+function painted(object, sampleTexture) {
+  let textured = false;
+  object.traverse((o) => { if (o.isMesh && [].concat(o.material)[0]?.map && o.geometry.getAttribute('uv')) textured = true; });
+  if (!textured || !sampleTexture) return object;
+  const meshes = [];
+  object.traverse((o) => { if ((o.isMesh || o.isPoints) && o.visible && o.geometry?.getAttribute('position')?.count) meshes.push(o); });
+  const colors = w.collectMeshes(object, { sampleTexture });
+  const out = new THREE.Group();
+  const c = new THREE.Color();
+  meshes.forEach((o, i) => {
+    const g = new THREE.BufferGeometry();
+    for (const key of ['position', 'normal', 'uv', 'color']) if (o.geometry.getAttribute(key)) g.setAttribute(key, o.geometry.getAttribute(key));
+    g.setIndex(o.geometry.index);
+    const rgb = colors[i].colors;
+    if (rgb) {
+      const linear = new Float32Array(rgb.length);
+      for (let k = 0; k < rgb.length; k += 3) c.setRGB(rgb[k], rgb[k + 1], rgb[k + 2], THREE.SRGBColorSpace).toArray(linear, k);
+      g.setAttribute('color', new THREE.BufferAttribute(linear, 3));
+    }
+    const plain = rgb ? new THREE.MeshStandardMaterial({ vertexColors: true }) : o.material;
+    const copy = o.isPoints ? new THREE.Points(g, o.material) : new THREE.Mesh(g, plain);
+    copy.name = o.name;
+    copy.matrixAutoUpdate = false;
+    copy.matrix.copy(o.matrixWorld);
+    out.add(copy);
+  });
+  out.updateMatrixWorld(true);
+  return out;
+}
+
 // Saves `object` (with its transform) as `formatId`. Returns Uint8Array.
 // `units` (the viewer's unit setting) names the unit in the formats that
 // record one (3MF, AMF, COLLADA); the numbers themselves are not changed.
-export async function exportModel(object, formatId, { units = 'm' } = {}) {
+export async function exportModel(object, formatId, { units = 'm', name = 'model' } = {}) {
   const fmt = exportFormat(formatId);
   object.updateMatrixWorld(true);
+  // Formats without pictures keep a texture's colours in the vertices.
+  const sampleTexture = fmt.textures || fmt.colors === false ? null : canvasTextureSampler();
   switch (fmt.id) {
     case 'glb':
     case 'gltf': {
@@ -405,8 +646,12 @@ export async function exportModel(object, formatId, { units = 'm' } = {}) {
       return binary ? new Uint8Array(result) : new TextEncoder().encode(JSON.stringify(result, null, 1));
     }
     case 'obj': {
-      const { OBJExporter } = await import('three/examples/jsm/exporters/OBJExporter.js');
-      return new TextEncoder().encode(new OBJExporter().parse(object));
+      return w.writeOBJ(w.collectSurfaces(painted(object, sampleTexture)));
+    }
+    case 'obj-zip': return w.writeOBJZip(w.collectSurfaces(object), { name: baseOf(name).replace(/\.[^.]+$/, '') || 'model' });
+    case 'fbx': {
+      const { writeFBX } = await import('./fbx-write.js');
+      return writeFBX(w.collectSurfaces(object), { units, picture: w.texturePicture });
     }
     case 'stl':
     case 'stl-ascii': {
@@ -420,7 +665,7 @@ export async function exportModel(object, formatId, { units = 'm' } = {}) {
       const { PLYExporter } = await import('three/examples/jsm/exporters/PLYExporter.js');
       const binary = fmt.id === 'ply';
       const out = await new Promise((resolve) => {
-        new PLYExporter().parse(object, resolve, { binary });
+        new PLYExporter().parse(painted(object, sampleTexture), resolve, { binary });
       });
       return binary ? new Uint8Array(out) : new TextEncoder().encode(out);
     }
@@ -429,11 +674,14 @@ export async function exportModel(object, formatId, { units = 'm' } = {}) {
     case 'dae':
     case 'wrl':
     case 'vtk':
+    case 'off':
+    case 'x3d':
+    case 'dxf':
     case 'pcd':
     case 'xyz': {
-      const meshes = w.collectMeshes(object);
-      const write = { '3mf': w.write3MF, amf: w.writeAMF, dae: w.writeDAE, wrl: w.writeVRML, vtk: w.writeVTK, pcd: w.writePCD, xyz: w.writeXYZ }[fmt.id];
-      return write(meshes, { units });
+      const meshes = w.collectMeshes(object, { sampleTexture });
+      const write = { '3mf': w.write3MF, amf: w.writeAMF, dae: w.writeDAE, wrl: w.writeVRML, vtk: w.writeVTK, off: w.writeOFF, x3d: w.writeX3D, dxf: w.writeDXF, pcd: w.writePCD, xyz: w.writeXYZ }[fmt.id];
+      return write(meshes, { units, palette: aciColor });
     }
     case 'usdz': {
       const { USDZExporter } = await import('three/examples/jsm/exporters/USDZExporter.js');

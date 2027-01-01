@@ -3,13 +3,22 @@
 **이미지 · 글 · 동영상 · 여러 장의 사진을 3D 모델로** 바꾸는 다중 플랫폼 프로그램입니다. 모델을 **이 컴퓨터에서 직접** 실행하며,
 만들기 전에 **비어 있는 GPU 메모리를 확인**해 알맞은 설정을 고릅니다. 만든 모델은 텍스처를 새로 입히고, 리메시하고, 뼈대와 동작을 넣고,
 3D 프린트용으로 점검 · 수리 · 분할할 수 있습니다. 결과와 여러 형식의 3D 파일은 무한 격자 · 좌표축 · 눈금자 · 움직이는 광원이 있는 화면에서 보고
-**GLB · glTF · OBJ · STL · PLY · USDZ · 3MF · AMF · DAE · VRML · VTK · PCD · XYZ** 로 바꿔 저장합니다.
+**GLB · glTF · FBX · OBJ · STL · PLY · USDZ · 3MF · AMF · DAE · VRML · X3D · VTK · OFF · DXF · PCD · XYZ** 로 바꿔 저장합니다.
 쓰는 모델: **TRELLIS.2 · TRELLIS**(Microsoft), **Stable Fast 3D · SPAR3D**(Stability AI), **TripoSR**(Tripo AI · Stability AI),
 **FLUX.2 klein**(Black Forest Labs, 글 → 그림), **Depth Anything 3**(ByteDance, 동영상 · 사진 → 3D).
-버전 **1.0.0**. 하나의 코드베이스로 **웹 브라우저 · Windows · macOS · Linux** 에서 동작하며, 데스크톱 앱은 **Tauri 2**(Rust + 운영체제 웹뷰),
+버전 **1.0.2**. 하나의 코드베이스로 **웹 브라우저 · Windows · macOS · Linux** 에서 동작하며, 데스크톱 앱은 **Tauri 2**(Rust + 운영체제 웹뷰),
 화면은 **React + three.js**, 변환 엔진은 **Python(PyTorch)** 입니다. 화면 스타일은 MyEBookReader V20 을 따릅니다.
 
 제작자: **SHKWON(knix008@naver.com)**
+
+### 1.0.2 에서 바뀐 것
+
+- **더 밝은 3D 화면**: 기본 조명을 예제의 원본 그림과 비교해 측정하고 다시 맞췄습니다. 직접 바꾼 조명 설정은 그대로 둡니다.
+- **그림에 밝기 맞추기**(TRELLIS.2 · 새 텍스처): 모델이 만든 색이 입력 그림보다 어두우면 텍스처를 조금 밝힙니다. 끌 수 있습니다.
+- FBX · OBJ · DAE · 3MF · AMF 로 연 모델이 glTF 보다 어둡게 보이던 것을 고쳤습니다.
+- **여는 형식 추가**: X3D · DXF · OFF · VOX · MD2 · DRC · VRM · ZIP, 압축된 glTF(Draco · Meshopt · KTX2).
+- **저장하는 형식 추가**: FBX · OBJ+MTL+텍스처(ZIP) · X3D · OFF · DXF. OBJ · PLY · 3MF · AMF · DAE 등에도 텍스처 색이 꼭짓점 색으로 남습니다.
+- 데스크톱의 **저장**(Ctrl+S) 창에서 파일 형식을 고를 수 있고, **정보** 창에 지원 형식 표가 생겼습니다.
 
 ---
 
@@ -33,10 +42,10 @@
 | 3D 화면 | **5×5 로 나뉜 무한 바닥 격자**(멀어질수록 흐려짐), **X · Y · Z 좌표축**(음의 방향 점선), **눈금자**(작은 칸 눈금, 큰 칸마다 길이, 높이 눈금자), 경계 상자와 치수, 방향 큐브, 화면 맞춤 · 7방향 보기 · 자동 회전 |
 | 광원 | 태양광 · 점광원 · 스포트라이트 · 하늘광 · 주변광. **3D 화면에서 광원을 마우스로 끌어 이동**(축 · 평면 손잡이), 색 · 세기 · 그림자 · 각도 설정, 추가 · 삭제. 배치는 저장됩니다 |
 | 우측 설정 패널 | 변환 · 장면(격자 · 축 · 눈금자 · 단위 · 배경 · 환경광 · 톤 매핑 · 노출 · 그림자) · 광원 · 재질(원래 · 점토 · 법선 · 정점 색, 와이어프레임 · 플랫 · 양면) · 모델(정보 · 회전 · 배율) · 카메라(시야각 · 방향 · 자동 회전) |
-| 3D 파일 | **열기**: GLB · glTF · OBJ(+MTL · 텍스처) · STL · PLY · FBX · DAE · 3MF · 3DS · USDZ/USDA/USDC · VRML · VTK · AMF · PCD · XYZ · KMZ · LWO. **저장**: GLB · glTF · OBJ · STL(바이너리/ASCII) · PLY · USDZ · 3MF · AMF · DAE · VRML · VTK · PCD · XYZ, 회전 · 배율 적용 |
+| 3D 파일 | **열기**: GLB · glTF(Draco · Meshopt · KTX2 압축 포함) · VRM · OBJ(+MTL · 텍스처) · STL · PLY · FBX · DAE · 3MF · 3DS · USDZ/USDA/USDC · VRML · X3D · VTK · AMF · OFF · DXF · VOX · MD2 · DRC · PCD · XYZ · KMZ · LWO · ZIP(모델과 텍스처 묶음). **저장**: GLB · glTF · FBX · OBJ(단독 · MTL+텍스처 ZIP) · STL · PLY · USDZ · 3MF · AMF · DAE · VRML · X3D · VTK · OFF · DXF · PCD · XYZ, 회전 · 배율 적용. 텍스처를 담지 못하는 형식에는 텍스처 색을 꼭짓점 색으로 넣습니다. 전체 표는 도움말 → **정보** 창 |
 | 로그 패널 | 하단 패널에 설치 · 모델 불러오기 · 변환의 모든 단계. 출처 · 수준 필터, 찾기, 복사, 파일로 저장 |
 | 시작 화면 | 열기 버튼 · 사용 순서 · 최근 파일과 예제 · 엔진 상태와 모델 · 지원 형식. 카드는 끌어 옮기고 크기를 바꾸며(12열 격자에 맞춤 · 놓일 자리 실루엣 · 겹치는 카드는 아래로 밀림) [자동 정렬] 로 되돌립니다. **배경 21종**(움직임 · 속도 · 투명도 · 자동 바꾸기). 시작 화면에서는 좌우 · 하단 패널과 그 버튼이 꺼집니다 |
-| 저장 · 내보내기 · 인쇄 | **저장**(Ctrl+S, GLB) · **내보내기**(Ctrl+Shift+S, 형식 선택 · PNG) · **3D 프린트용 저장**(Ctrl+Shift+P). **인쇄**(Ctrl+P, 종이): 한 방향 · 4방향 · 6방향 · 방향별 한 장, 정보 머리말 · 흰 배경 · 보조선, 프린터 · 매수 · 방향, 미리 보기 (Windows GDI · CUPS `lp` · 웹은 브라우저 인쇄) |
+| 저장 · 내보내기 · 인쇄 | **저장**(Ctrl+S, GLB — 데스크톱은 저장 창에서 모든 형식 선택) · **내보내기**(Ctrl+Shift+S, 형식 선택 · PNG) · **3D 프린트용 저장**(Ctrl+Shift+P). **인쇄**(Ctrl+P, 종이): 한 방향 · 4방향 · 6방향 · 방향별 한 장, 정보 머리말 · 흰 배경 · 보조선, 프린터 · 매수 · 방향, 미리 보기 (Windows GDI · CUPS `lp` · 웹은 브라우저 인쇄) |
 | 예제 | `samples/` — 변환용 이미지 44개(직접 만든 5개 + TRELLIS.2 · TripoSR 공개 예제 39개, MIT), 3D 파일 6형식(GLB · glTF · OBJ+MTL · STL · PLY · USDZ), 변환 결과 2개. 시작 화면과 파일 메뉴에서 바로 엽니다 |
 | 튜토리얼 | 9장 41단계를 실제 화면에서 따라 하는 학습. 시작할 때 할지 묻고("다음 시작 때 묻기"), 설정 → 화면에서도 켜고 끄며 이어서 할 수 있습니다 |
 | 컨텍스트 메뉴 | 3D 화면 · 입력 이미지 · 기록 · 로그에서 오른쪽 클릭, 모든 항목에 아이콘 |
@@ -128,6 +137,8 @@ npm run samples:index  # 브라우저 없이 index.json 갱신 (공개 예제 �
 src/                React 화면 (App.jsx, components/, lib/)
   lib/viewer3d.js   3D 화면: 무한 격자 셰이더, 좌표축, 눈금자, 광원 손잡이(TransformControls), 카메라
   lib/formats.js    3D 형식 읽기 · 저장 (three.js 로더 · 익스포터), 함께 쓰는 파일(MTL, .bin, 텍스처) 찾기
+  lib/readers.js    OFF · DXF · X3D 읽기      lib/exporters.js  3MF · AMF · DAE · VRML · X3D · VTK · OFF · DXF · OBJ · 점 구름 쓰기
+  lib/fbx-write.js  바이너리 FBX 쓰기 (텍스처 내장)
   lib/print3d.js    3D 프린트용: mm · Z 위 · 바닥, 용접 · 구멍 메우기 · 방향, 수밀 검사, 3MF · STL
   lib/engine.js     엔진 · 원격 엔진 · Stability API 클라이언트
   lib/print.js      종이 인쇄 배치 · 방향별 캡처 · A4 장 합성

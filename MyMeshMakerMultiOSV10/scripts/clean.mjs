@@ -51,6 +51,7 @@ targets.push(
 
   ['public/doc', 'program guide copied from doc/'],
   ['public/samples', 'samples copied from samples/'],
+  ['public/codecs', 'decoders copied from three.js'],
   ['src/build-info.json', 'build stamp (version, time, commit)'],
   ['node_modules/.vite', 'Vite dependency cache'],
   ['.vite', 'Vite cache'],

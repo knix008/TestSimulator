@@ -1,5 +1,6 @@
 // Writers for the 3D formats three.js has no exporter for: 3MF, AMF,
-// COLLADA, VRML, VTK and the PCD / XYZ point clouds. Each takes the model as
+// COLLADA, VRML, X3D, VTK, OFF, DXF, OBJ with its textures, and the PCD / XYZ
+// point clouds (FBX is in fbx-write.js). Each takes the model as
 // it shows (world transforms applied, one entry per mesh) and keeps what the
 // format can carry: positions and triangles always, the material's base
 // colour and per-vertex colours where the format has them. Textures are not
@@ -182,7 +183,7 @@ export function writeDAE(meshes, { units = 'm' } = {}) {
   const floats = (arr) => Array.from(arr, num).join(' ');
   list.forEach((m, k) => {
     const n = m.positions.length / 3;
-    effects.push(`<effect id="effect${k}"><profile_COMMON><technique sid="common"><lambert><diffuse><color>${m.color.map(num).join(' ')} 1</color></diffuse></lambert></technique></profile_COMMON></effect>`);
+    effects.push(`<effect id="effect${k}"><profile_COMMON><technique sid="common"><lambert><diffuse><color>${(m.colors ? [1, 1, 1] : m.color).map(num).join(' ')} 1</color></diffuse></lambert></technique></profile_COMMON></effect>`);
     materials.push(`<material id="material${k}" name="${esc(m.name)}"><instance_effect url="#effect${k}"/></material>`);
     const xyz = '<param name="X" type="float"/><param name="Y" type="float"/><param name="Z" type="float"/>';
     const rgb = '<param name="R" type="float"/><param name="G" type="float"/><param name="B" type="float"/>';
@@ -309,4 +310,221 @@ export function writeXYZ(meshes) {
       + `${byte(m.colors[i * 3])} ${byte(m.colors[i * 3 + 1])} ${byte(m.colors[i * 3 + 2])}`);
   }
   return new TextEncoder().encode(`${out.join('\n')}\n`);
+}
+
+// ── With textures ─────────────────────────────────────────
+// Every visible mesh in world space, one entry per material, with what FBX and
+// OBJ + MTL can keep: normals, UVs (v = 0 at the bottom of the picture),
+// colours, and the material's colour and base colour texture.
+export function collectSurfaces(root) {
+  root.updateMatrixWorld(true);
+  const out = [];
+  const v = new THREE.Vector3();
+  const c = new THREE.Color();
+  root.traverse((o) => {
+    const g = o.geometry;
+    const pos = g?.getAttribute('position');
+    if (!o.isMesh || !o.visible || !pos?.count) return;
+    const turn = new THREE.Matrix3().getNormalMatrix(o.matrixWorld);
+    const mirrored = o.matrixWorld.determinant() < 0;
+    const all = [].concat(o.material);
+    const count = g.index ? g.index.count : pos.count;
+    const groups = Array.isArray(o.material) && g.groups.length ? g.groups : [{ start: 0, count, materialIndex: 0 }];
+    for (const part of groups) {
+      const m = all[part.materialIndex] || all[0];
+      const end = Math.min(count, part.start + part.count);
+      const faces = [];
+      // Only the vertices this material uses.
+      const seen = new Map();
+      for (let i = part.start; i + 2 < end; i += 3) {
+        const tri = [0, 1, 2].map((k) => (g.index ? g.index.getX(i + k) : i + k));
+        if (mirrored) [tri[1], tri[2]] = [tri[2], tri[1]];
+        for (const k of tri) { if (!seen.has(k)) seen.set(k, seen.size); faces.push(seen.get(k)); }
+      }
+      if (!faces.length) continue;
+      const n = seen.size;
+      const normal = g.getAttribute('normal');
+      const map = m?.map || null;
+      const uv = g.getAttribute(map?.channel ? `uv${map.channel}` : 'uv');
+      const col = m?.vertexColors ? g.getAttribute('color') : null;
+      const s = {
+        name: o.name || `mesh${out.length + 1}`,
+        positions: new Float32Array(n * 3),
+        normals: normal ? new Float32Array(n * 3) : null,
+        uvs: uv ? new Float32Array(n * 2) : null,
+        colors: col ? new Float32Array(n * 3) : null,
+        faces: Uint32Array.from(faces),
+        source: m,
+        material: m?.name || `material${out.length + 1}`,
+        color: m?.color ? m.color.getRGB(c, THREE.SRGBColorSpace) && [c.r, c.g, c.b] : [1, 1, 1],
+        map,
+        opacity: m?.transparent ? m.opacity : 1,
+        roughness: m?.roughness ?? 0.7,
+        metalness: m?.metalness ?? 0,
+      };
+      if (map?.matrixAutoUpdate) map.updateMatrix();
+      const st = new THREE.Vector2();
+      for (const [from, to] of seen) {
+        v.fromBufferAttribute(pos, from).applyMatrix4(o.matrixWorld).toArray(s.positions, to * 3);
+        if (normal) v.fromBufferAttribute(normal, from).applyMatrix3(turn).normalize().toArray(s.normals, to * 3);
+        if (uv) {
+          st.fromBufferAttribute(uv, from);
+          if (map) st.applyMatrix3(map.matrix);
+          s.uvs[to * 2] = st.x;
+          s.uvs[to * 2 + 1] = map && map.flipY === false ? 1 - st.y : st.y;
+        }
+        if (col) { c.setRGB(col.getX(from), col.getY(from), col.getZ(from)).getRGB(c, THREE.SRGBColorSpace); s.colors.set([c.r, c.g, c.b], to * 3); }
+      }
+      out.push(s);
+    }
+  });
+  return out;
+}
+
+// A texture as a picture file, upright: JPEG, or PNG when it is see-through.
+// null where there is no canvas or the picture cannot be read.
+export async function texturePicture(texture, doc = globalThis.document) {
+  const img = texture?.image;
+  const width = img?.width || img?.naturalWidth || 0;
+  const height = img?.height || img?.naturalHeight || 0;
+  if (!width || !height || !doc?.createElement) return null;
+  const canvas = doc.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext?.('2d', { willReadFrequently: true });
+  if (!ctx) return null;
+  if (img.data && img.data.length === width * height * 4) ctx.putImageData(new ImageData(new Uint8ClampedArray(img.data), width, height), 0, 0);
+  else ctx.drawImage(img, 0, 0);
+  const px = ctx.getImageData(0, 0, width, height).data;
+  let clear = false;
+  for (let i = 3; i < px.length && !clear; i += 4) clear = px[i] < 250;
+  const blob = await new Promise((resolve) => { canvas.toBlob(resolve, clear ? 'image/png' : 'image/jpeg', 0.95); });
+  return blob ? { bytes: new Uint8Array(await blob.arrayBuffer()), ext: clear ? 'png' : 'jpg' } : null;
+}
+
+// The text of an OBJ. `material(surface)` names the material, if it has one.
+function objText(surfaces, { head = [], material = () => '' } = {}) {
+  const obj = ['# MyMeshMaker', ...head];
+  let base = 1;
+  let normals = 1;
+  let uvs = 1;
+  for (const s of surfaces) {
+    obj.push(`o ${s.name.replace(/\s+/g, '_')}`);
+    if (material(s)) obj.push(`usemtl ${material(s)}`);
+    const count = s.positions.length / 3;
+    for (let i = 0; i < count; i++) {
+      const tint = s.colors ? ` ${num(s.colors[i * 3])} ${num(s.colors[i * 3 + 1])} ${num(s.colors[i * 3 + 2])}` : '';
+      obj.push(`v ${num(s.positions[i * 3])} ${num(s.positions[i * 3 + 1])} ${num(s.positions[i * 3 + 2])}${tint}`);
+    }
+    if (s.uvs) for (let i = 0; i < count; i++) obj.push(`vt ${num(s.uvs[i * 2])} ${num(s.uvs[i * 2 + 1])}`);
+    if (s.normals) for (let i = 0; i < count; i++) obj.push(`vn ${num(s.normals[i * 3])} ${num(s.normals[i * 3 + 1])} ${num(s.normals[i * 3 + 2])}`);
+    const at = (k) => `${k + base}${s.uvs ? `/${k + uvs}` : s.normals ? '/' : ''}${s.normals ? `/${k + normals}` : ''}`;
+    for (let i = 0; i < s.faces.length; i += 3) obj.push(`f ${at(s.faces[i])} ${at(s.faces[i + 1])} ${at(s.faces[i + 2])}`);
+    base += count;
+    if (s.uvs) uvs += count;
+    if (s.normals) normals += count;
+  }
+  return strToU8(`${obj.join('\n')}\n`);
+}
+
+// One OBJ file: the shape, with colours per vertex (an extension most
+// programs read). A plain material colour becomes the colour of its vertices.
+export function writeOBJ(surfaces) {
+  if (!surfaces.length) throw new Error('OBJ needs a mesh with triangles');
+  return objText(surfaces.map((s) => {
+    if (s.colors || s.color.every((x) => x > 0.999)) return s;
+    const colors = new Float32Array(s.positions.length);
+    for (let i = 0; i < colors.length; i++) colors[i] = s.color[i % 3];
+    return { ...s, colors };
+  }));
+}
+
+// OBJ with its MTL and pictures, together in one zip.
+export async function writeOBJZip(surfaces, { name = 'model', picture = texturePicture } = {}) {
+  if (!surfaces.length) throw new Error('OBJ needs a mesh with triangles');
+  const mtl = ['# MyMeshMaker'];
+  const files = {};
+  const materials = new Map();
+  const pictures = new Map();
+  for (const s of surfaces) {
+    if (materials.has(s.source)) continue;
+    const id = `m${materials.size + 1}_${s.material.replace(/[^\w.-]+/g, '_')}`;
+    materials.set(s.source, id);
+    mtl.push('', `newmtl ${id}`, `Kd ${s.color.map(num).join(' ')}`, 'Ks 0.04 0.04 0.04', `Ns ${num(Math.max(1, ((1 - s.roughness) * 30) ** 2))}`, `d ${num(s.opacity)}`, 'illum 2');
+    if (!s.map || !s.uvs) continue;
+    if (!pictures.has(s.map)) {
+      const pic = await picture(s.map);
+      const file = pic ? `textures/${name.replace(/\s+/g, '_')}-${pictures.size + 1}.${pic.ext}` : '';
+      if (pic) files[file] = [pic.bytes, { level: 0 }];
+      pictures.set(s.map, file);
+    }
+    if (pictures.get(s.map)) mtl.push(`map_Kd ${pictures.get(s.map)}`);
+  }
+  files[`${name}.obj`] = objText(surfaces, { head: [`mtllib ${name}.mtl`], material: (s) => materials.get(s.source) });
+  files[`${name}.mtl`] = strToU8(`${mtl.join('\n')}\n`);
+  return zipSync(files, { level: 6 });
+}
+
+// ── OFF, X3D, DXF ─────────────────────────────────────────
+// Object File Format: one mesh, with a colour per vertex (COFF).
+export function writeOFF(meshes) {
+  const m = merged(meshes, true);
+  if (!m.faces.length) throw new Error('OFF needs a mesh with triangles');
+  const out = ['COFF', `${m.count} ${m.faces.length / 3} 0`];
+  for (let i = 0; i < m.count; i++) {
+    out.push(`${num(m.positions[i * 3])} ${num(m.positions[i * 3 + 1])} ${num(m.positions[i * 3 + 2])} `
+      + `${byte(m.colors[i * 3])} ${byte(m.colors[i * 3 + 1])} ${byte(m.colors[i * 3 + 2])} 255`);
+  }
+  for (let i = 0; i < m.faces.length; i += 3) out.push(`3 ${m.faces[i]} ${m.faces[i + 1]} ${m.faces[i + 2]}`);
+  return new TextEncoder().encode(`${out.join('\n')}\n`);
+}
+
+// X3D 3.3: one Shape per mesh.
+export function writeX3D(meshes) {
+  const list = solid(meshes);
+  if (!list.length) throw new Error('X3D needs a mesh with triangles');
+  const floats = (a) => Array.from(a, num).join(' ');
+  const shapes = list.map((m) => {
+    const idx = [];
+    for (let i = 0; i < m.faces.length; i += 3) idx.push(`${m.faces[i]} ${m.faces[i + 1]} ${m.faces[i + 2]} -1`);
+    return `<Shape><Appearance><Material diffuseColor="${m.color.map(num).join(' ')}"/></Appearance>`
+      + `<IndexedFaceSet solid="false" creaseAngle="3.14159" coordIndex="${idx.join(' ')}"><Coordinate point="${floats(m.positions)}"/>`
+      + `${m.colors ? `<Color color="${floats(m.colors)}"/>` : ''}</IndexedFaceSet></Shape>`;
+  });
+  return new TextEncoder().encode('<?xml version="1.0" encoding="UTF-8"?>\n'
+    + '<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 3.3//EN" "http://www.web3d.org/specifications/x3d-3.3.dtd">\n'
+    + '<X3D profile="Interchange" version="3.3">\n<head><meta name="generator" content="MyMeshMaker"/></head>\n'
+    + `<Scene>\n${shapes.join('\n')}\n</Scene>\n</X3D>\n`);
+}
+
+// DXF: a 3DFACE per triangle, in the nearest of the format's 255 colours and,
+// for the programs that read it, the exact one.
+export function writeDXF(meshes, { palette }) {
+  const list = solid(meshes);
+  if (!list.length) throw new Error('DXF needs a mesh with triangles');
+  const table = [];
+  for (let i = 1; i < 256; i++) table.push([i, ...palette(i)]);
+  const cache = new Map();
+  const nearest = (r, g, b) => {
+    const key = (r >> 2) << 12 | (g >> 2) << 6 | (b >> 2);
+    if (!cache.has(key)) {
+      let best = 7;
+      let least = Infinity;
+      for (const [i, x, y, z] of table) { const d = (x - r) ** 2 + (y - g) ** 2 + (z - b) ** 2; if (d < least) { least = d; best = i; } }
+      cache.set(key, best);
+    }
+    return cache.get(key);
+  };
+  const out = ['0', 'SECTION', '2', 'HEADER', '9', '$ACADVER', '1', 'AC1009', '0', 'ENDSEC', '0', 'SECTION', '2', 'ENTITIES'];
+  for (const m of list) {
+    const p = m.positions;
+    for (let i = 0; i < m.faces.length; i += 3) {
+      const tri = [m.faces[i], m.faces[i + 1], m.faces[i + 2]];
+      const c = [0, 1, 2].map((k) => byte(tri.reduce((a, j) => a + vertexColor(m, j)[k], 0) / 3));
+      out.push('0', '3DFACE', '8', '0', '62', String(nearest(...c)), '420', String((c[0] << 16) | (c[1] << 8) | c[2]));
+      [...tri, tri[2]].forEach((j, k) => out.push(String(10 + k), num(p[j * 3]), String(20 + k), num(p[j * 3 + 1]), String(30 + k), num(p[j * 3 + 2])));
+    }
+  }
+  out.push('0', 'ENDSEC', '0', 'EOF');
+  return new TextEncoder().encode(`${out.join('\r\n')}\r\n`);
 }

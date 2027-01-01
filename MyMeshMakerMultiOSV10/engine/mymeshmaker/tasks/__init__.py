@@ -158,6 +158,17 @@ def _as_png(ctx, i, name, side=1024):
     return path
 
 
+def _cut_out(ctx, path):
+    """The picture with its background transparent (as it came, if it was)."""
+    import rembg
+    from PIL import Image
+
+    img = Image.open(path).convert("RGBA")
+    if img.getextrema()[3][0] < 250:
+        return img
+    return rembg.remove(img, session=ctx.service.background_session())
+
+
 # ── The tasks ─────────────────────────────────────────────
 def image(ctx):
     """Text (and up to four reference pictures) → pictures."""
@@ -291,6 +302,7 @@ def retexture(ctx):
                              cancelled=ctx.cancelled, download=ctx.download)
     mesh = meshops.load_mesh(glb)
     meshops.set_metal(mesh)
+    meshops.match_brightness(mesh, _cut_out(ctx, look))
     ctx.finish(mesh)
 
 

@@ -129,7 +129,7 @@
       <li><b>Local by default</b> — images never leave the computer. The paid Stability AI API is only used when you switch it on in Settings.</li>
       <li><b>The GPU when there is one, the CPU otherwise</b> — nothing to choose. A conversion that fails on the GPU is redone on the CPU automatically.</li>
       <li><b>Installs itself</b> — Python, PyTorch and the models are installed on first run; every step shows in the log panel.</li>
-      <li><b>3D viewer and converter</b> — opens GLB, glTF, OBJ, STL, PLY, FBX, DAE, 3MF, 3DS, USDZ and more, exports GLB, glTF, OBJ, STL, PLY, USDZ, 3MF, AMF, DAE, VRML, VTK, PCD and XYZ, and prints views of the model on A4.</li>
+      <li><b>3D viewer and converter</b> — opens GLB, glTF, OBJ, STL, PLY, FBX, DAE, 3MF, 3DS, USDZ, X3D, DXF and more (24 formats), exports GLB, glTF, FBX, OBJ, STL, PLY, USDZ, 3MF, AMF, DAE, VRML, X3D, VTK, OFF, DXF, PCD and XYZ, and prints views of the model on A4.</li>
       <li><b>Straight to a 3D printer</b> — saves 3MF (with colours) or STL in millimetres, Z up, on the bed, with holes closed and faces wound consistently, and tells whether the mesh is watertight (<a href="#print3d">chapter 18</a>).</li>
       <li><b>Tutorial and examples</b> — a 41-step tour on the real screen, and 40 examples made from words (pictures, 3D models, videos) ready to open.</li>
     </ul>
@@ -139,7 +139,7 @@
 
     <h2 id="install">2. Installing and first run</h2>
     <ol class="steps">
-      <li>Run the installer (Windows <code>MyMeshMaker_1.0.0_x64-setup.exe</code>, macOS <code>.dmg</code>, Linux <code>.AppImage</code> / <code>.deb</code>).</li>
+      <li>Run the installer (Windows <code>MyMeshMaker_1.0.2_x64-setup.exe</code>, macOS <code>.dmg</code>, Linux <code>.AppImage</code> / <code>.deb</code>).</li>
       <li>On first start the <b>engine</b> installs itself:
         <table>
           <tr><th>Step</th><th>What</th><th>Size (about)</th></tr>
@@ -217,6 +217,7 @@
       <tr><td>Surface smoothing</td><td>Passes that even out a bumpy surface (the volume is kept); 0 leaves it. Recommended 10 for SF3D, SPAR3D and TripoSR, 2 for TRELLIS.</td></tr>
       <tr><td>Shape resolution · face limit · texture resolution · steps · seed (TRELLIS.2)</td><td>512 · 60,000 faces · 2048 · 12 steps by default. Another seed gives another shape.</td></tr>
       <tr><td>Metal surface (TRELLIS.2)</td><td>When the model takes even fur or cloth for metal, the result turns dark. <b>Correct it automatically</b> (default) makes it matt only when nearly all of it is metal. For things that are metal all over, such as armour or a sword, choose <b>As the model made it</b>.</td></tr>
+      <tr><td>Match the picture's brightness (TRELLIS.2)</td><td>When the colours the model made are darker than the input picture, the texture is brightened a little (on by default). Bright ones are left alone.</td></tr>
       <tr><td>Guidance · seed (SPAR3D)</td><td>Strength (default 3) and seed (default 0) of the diffusion model that draws the point cloud</td></tr>
       <tr><td>Structure steps · structure guidance · detail steps · detail guidance · seed (TRELLIS)</td><td>Steps and strength of stage 1 (which voxels the object fills) and stage 2 (shape and colour in each voxel). The defaults are TRELLIS's demo values (12 · 7.5 · 12 · 3 · seed 0). Fewer steps are faster and rougher.</td></tr>
     </table>
@@ -280,14 +281,17 @@
     <p>Use <b>Open 3D file</b> (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd>) or drop the file on the window.</p>
     <table>
       <tr><th>Format</th><th>Extensions</th></tr>
-      <tr><td>glTF</td><td>.glb .gltf</td></tr>
-      <tr><td>Wavefront OBJ (+MTL, textures)</td><td>.obj</td></tr>
-      <tr><td>STL · PLY</td><td>.stl .ply</td></tr>
+      <tr><td>glTF (also compressed with Draco, Meshopt or KTX2) · VRM</td><td>.glb .gltf .vrm</td></tr>
+      <tr><td>OBJ (+MTL, textures)</td><td>.obj</td></tr>
+      <tr><td>STL · PLY · OFF</td><td>.stl .ply .off</td></tr>
       <tr><td>FBX · COLLADA · KMZ</td><td>.fbx .dae .kmz</td></tr>
-      <tr><td>3MF · AMF · 3DS · LightWave</td><td>.3mf .amf .3ds .lwo</td></tr>
+      <tr><td>3MF · AMF · 3DS · LWO</td><td>.3mf .amf .3ds .lwo</td></tr>
       <tr><td>USD</td><td>.usdz .usda .usdc .usd</td></tr>
-      <tr><td>VRML · VTK</td><td>.wrl .vrml .vtk .vtp</td></tr>
+      <tr><td>VRML · X3D · VTK</td><td>.wrl .vrml .x3d .vtk .vtp</td></tr>
+      <tr><td>DXF (3DFACE, polyface and MESH surfaces)</td><td>.dxf</td></tr>
+      <tr><td>Voxels · MD2 · Draco</td><td>.vox .md2 .drc</td></tr>
       <tr><td>Point clouds</td><td>.pcd .xyz</td></tr>
+      <tr><td>A ZIP holding a model and its textures</td><td>.zip</td></tr>
     </table>
     <p>Files a model refers to — an OBJ's MTL and textures, a .gltf's .bin and pictures — are found in the same folder by the desktop app. In the web build, <b>select them together</b> in the open dialog or drop them together.</p>
 
@@ -310,7 +314,7 @@
       <li><b>Rulers</b>: ticks every small square along X and Z with the length at each major cell, and a height (Y) ruler at the model's back corner. Units: m · cm · mm · in or none.</li>
       <li><b>Bounding box</b>: the box around the model with its X · Y · Z dimensions.</li>
     </ul>
-    <p>The background (theme colour · solid · gradient · environment), environment reflections, tone mapping, exposure and shadows are in the Scene tab too.</p>
+    <p>The background (theme colour · solid · gradient · environment), environment reflections, tone mapping, exposure and shadows are in the Scene tab too. When a model looks too dark or too bright, change the <b>exposure</b> or the strength of the <b>environment reflections</b>; the colours in the file stay as they are.</p>
 
     <h2 id="lights">12. Lights</h2>
     <figure><img src="images/lights.en.png" alt="Lights tab"><figcaption>The Lights tab; the selected light carries a move handle</figcaption></figure>
@@ -363,23 +367,31 @@
     <p>Models and pictures you make are kept in the <b>Library</b> in the left panel, also after the program is closed. Find them by name or by the words you wrote, star them, and save several as one ZIP or delete them. When old ones make room for new ones, starred ones stay.</p>
 
     <h2 id="save">17. Saving and converting</h2>
-    <p><b>Save</b> (<kbd>Ctrl</kbd>+<kbd>S</kbd>, right of the File button) writes the model as GLB (as it was, when not rotated or scaled). <b>Export</b> (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd>) offers the other formats and the view as a PNG picture. Whatever format a model came in, it can be exported in any of these:</p>
+    <p><b>Save</b> (<kbd>Ctrl</kbd>+<kbd>S</kbd>, right of the File button) writes the model as GLB (as it was, when not rotated or scaled). In the desktop app, the <b>file type</b> in the save dialog offers the other formats too. <b>Export</b> (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd>) offers the other formats and the view as a PNG picture. Whatever format a model came in, it can be exported in any of these:</p>
     <table>
       <tr><th>Format</th><th>Textures</th><th>For</th></tr>
       <tr><td>glTF Binary (.glb)</td><td>included</td><td>web, game engines, 3D editors (recommended)</td></tr>
       <tr><td>glTF (.gltf)</td><td>included (embedded)</td><td>readable JSON</td></tr>
-      <tr><td>Wavefront OBJ (.obj)</td><td>no</td><td>wide compatibility</td></tr>
-      <tr><td>STL (.stl, binary / ASCII)</td><td>no</td><td>3D printing (size and axes as they are — for a printer see <a href="#print3d">chapter 18</a>)</td></tr>
-      <tr><td>PLY (.ply, binary / ASCII)</td><td>vertex colours</td><td>point clouds, scans</td></tr>
-      <tr><td>USDZ (.usdz)</td><td>included</td><td>Apple AR Quick Look</td></tr>
-      <tr><td>3D Manufacturing (.3mf)</td><td>material and vertex colours</td><td>3D printing (slicers)</td></tr>
-      <tr><td>AMF (.amf)</td><td>material colours</td><td>3D printing</td></tr>
-      <tr><td>COLLADA (.dae)</td><td>material and vertex colours</td><td>SketchUp and many 3D programs</td></tr>
-      <tr><td>VRML 2.0 (.wrl)</td><td>material and vertex colours</td><td>older CAD and science tools</td></tr>
-      <tr><td>VTK (.vtk)</td><td>vertex colours</td><td>ParaView, scientific visualisation</td></tr>
+      <tr><td>FBX (.fbx)</td><td>included (embedded)</td><td>game engines, 3D editors</td></tr>
+      <tr><td>OBJ (.obj)</td><td>vertex colours</td><td>wide compatibility</td></tr>
+      <tr><td>OBJ + MTL (.zip)</td><td>included (picture files)</td><td>OBJ, MTL and textures in one ZIP; unpack it for other programs</td></tr>
+      <tr><td>STL (.stl, binary / ASCII)</td><td>no (shape only)</td><td>3D printing (size and axes as they are — for a printer see <a href="#print3d">chapter 18</a>)</td></tr>
+      <tr><td>PLY (.ply, binary / ASCII)</td><td>vertex colours</td><td>scans</td></tr>
+      <tr><td>USDZ (.usdz)</td><td>included</td><td>augmented reality on phones</td></tr>
+      <tr><td>3D Manufacturing (.3mf)</td><td>vertex and material colours</td><td>3D printing (slicers)</td></tr>
+      <tr><td>AMF (.amf)</td><td>vertex and material colours</td><td>3D printing</td></tr>
+      <tr><td>COLLADA (.dae)</td><td>vertex and material colours</td><td>many 3D programs</td></tr>
+      <tr><td>VRML 2.0 (.wrl) · X3D (.x3d)</td><td>vertex and material colours</td><td>3D on the web, science tools</td></tr>
+      <tr><td>VTK (.vtk)</td><td>vertex colours</td><td>scientific visualisation</td></tr>
+      <tr><td>OFF (.off)</td><td>vertex colours</td><td>geometry tools</td></tr>
+      <tr><td>DXF (.dxf)</td><td>one colour per face</td><td>CAD (a 3DFACE per triangle)</td></tr>
       <tr><td>PCD · XYZ (.pcd, .xyz)</td><td>point colours</td><td>point clouds (vertices only, no faces)</td></tr>
     </table>
-    <p>3MF, AMF and DAE files record the <b>unit</b> from Settings → Scene (the numbers are kept as they are).</p>
+    <p>3MF, AMF and DAE files record the <b>unit</b> from Settings → Scene (the numbers are kept as they are). So does FBX.</p>
+    <p>Formats that cannot hold textures get the texture's colours as <b>vertex colours</b>. On a model with few vertices the pattern blurs: choose a format with textures when it matters. Skeletons and motions are saved in GLB and glTF only.</p>
+    <h3>All formats at a glance</h3>
+    <figure><img src="images/about.en.png" alt="The table of formats in the About window"><figcaption>Help → About: what can be opened, what can be saved, and what a saved file keeps</figcaption></figure>
+    <p>CAD surface formats such as STEP and IGES, and the KHR variant of Meshopt (the EXT one works), cannot be opened.</p>
     <p><b>Save view</b> saves what the view shows as a PNG. A history item's save button saves that result as it is. Settings → Files can <b>save each result next to its image automatically</b> (desktop).</p>
 
     <h3>Printing</h3>
@@ -498,7 +510,7 @@
     </ul>
     <p>The compiled extensions (<code>texture_baker</code>, <code>uv_unwrapper</code>, <code>torchmcubes</code>, and TRELLIS's <code>xformers</code> · <code>spconv</code> · <code>kaolin</code>) are replaced by PyTorch / scikit-image code that does the same. The 40 examples were made from words with this program. See <code>NOTICE.md</code> and <code>LICENSE-MODELS.md</code> in the installation folder.</p>
 
-    <footer>MyMeshMaker 1.0.0 · © SHKWON (knix008@naver.com) · MIT License · Powered by Stability AI</footer>
+    <footer>MyMeshMaker 1.0.2 · © SHKWON (knix008@naver.com) · MIT License · Powered by Stability AI</footer>
   </main>
 </div>
 </body>

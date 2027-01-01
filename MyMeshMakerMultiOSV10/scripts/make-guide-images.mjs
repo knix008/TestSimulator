@@ -24,7 +24,7 @@ const sleep = (ms) => new Promise((r) => { setTimeout(r, ms); });
 // An engine that is always half-way through installing PyTorch.
 function fakeInstallingEngine() {
   const health = {
-    ok: true, service: 'mymeshmaker', version: '1.0.0', state: 'installing', error: '',
+    ok: true, service: 'mymeshmaker', version: '1.0.2', state: 'installing', error: '',
     install: { step: 'torch', index: 0, total: 4, fraction: 0.42, done: 1.05e9, size: 2.5e9 },
     build: 'cuda', torch: '', device: { preference: 'auto', gpu: 'NVIDIA GeForce RTX 4070 Laptop GPU' },
     model: 'sf3d', loaded: null, capabilities: {}, hasToken: false, busy: null, queued: 0,
@@ -162,6 +162,14 @@ async function shots(lang) {
     await sleep(300);
     await clip(b, file('settings-components'), await rectOf(b, '.settings-modal', 0));
     await b.eval(`document.querySelector('.settings-modal .modal-x').click(); true`);
+    await sleep(300);
+
+    // Program information: the table of formats.
+    await b.eval(`[...document.querySelectorAll('.toolbar .tbtn[aria-label]')].find((x) => /^(정보|프로그램 정보|About)/.test(x.getAttribute('aria-label'))).click(); true`);
+    await b.waitFor(`document.querySelectorAll('.about-modal [data-format]').length > 20`);
+    await sleep(500);
+    await clip(b, file('about'), await rectOf(b, '.about-modal', 0));
+    await b.eval(`document.querySelector('.about-modal .modal-x').click(); true`);
     await sleep(300);
 
     // The print dialog with its preview.

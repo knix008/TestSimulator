@@ -117,6 +117,8 @@ flash-attn(희소 attention), spconv(희소 합성곱), kaolin · nvdiffrast · 
   forward pre-hook 으로 모델 단계 안의 진행률과 **취소 지점**을 만듭니다.
 - 결과는 SF3D · SPAR3D · TripoSR 모두 −Z 를 바라보므로 Y 축 180° 돌려 glTF 관례(+Z 정면)로 맞춥니다. 이미 +Z 를 보는 모델(TRELLIS.2,
   TRELLIS)은 `faces_front = True`. GLB 로 보냅니다.
+- **밝기 맞추기**(`meshops.match_brightness`): TRELLIS.2 의 색이 입력 그림보다 어두우면 텍스처의 평균 밝기를 그림의 80 % 까지 감마로 올립니다.
+  색상 · 채도는 그대로 두고 감마는 1.3 을 넘지 않습니다(더 세면 검은 가죽이 회색이 됩니다). 이미 밝은 것은 손대지 않습니다.
 
 ### HTTP API (`server.py`)
 
@@ -133,12 +135,23 @@ flash-attn(희소 attention), spconv(희소 합성곱), kaolin · nvdiffrast · 
 - **광원**: 설정의 광원 목록 → three.js 광원 + 손잡이(공, 고리, 조준 점선). 공을 누르면 선택하고 그 자리에서 TransformControls 를
   `XYZ` 축으로 바로 끌기 시작합니다. 위치는 **모델 크기 단위**(`sceneScale`)로 저장해 어떤 크기의 모델에서도 같은 자리.
   끄는 동안 `onLightMove` 로 설정에 기록.
+- **기본 밝기**: 예제 모델의 화면 밝기를 원본 그림과 비교해 정했습니다(환경광 0.5, 주광은 앞쪽 옆). 기본값을 바꿀 때는 `colorRev` 를 올리고
+  `settings.js` 의 `OLD_LIGHTS` 에 옛 값을 적으면, 손대지 않은 설정만 새 값으로 옮겨집니다.
 - 재질 모드는 메시마다 원래 재질을 기억하고 바꿔 끼우며, 저장(`exportRoot`)은 원래 재질과 회전 · 배율로 합니다.
 
 ## 3D 형식 (`lib/formats.js`)
 
 three.js 로더/익스포터를 형식별로 지연 로드합니다. OBJ 의 `mtllib`, MTL 의 `map_*`, .gltf 의 `uri`, DAE 의 `init_from` 을 읽어
 함께 쓰는 파일을 찾고(데스크톱은 같은 폴더, 웹은 함께 선택한 파일), LoadingManager URL 변환으로 blob URL 을 넘깁니다.
+
+- **재질 통일**(`litAlike`): 옛 형식 로더는 Phong · Lambert 재질을 만드는데, 이 재질은 환경광(`scene.environment`)을 받지 않아 같은 모델이
+  glTF 보다 훨씬 어둡습니다. 모두 `MeshStandardMaterial` 로 바꾸고, 법선이 없는 메시(색 있는 3MF)에는 법선을 만듭니다.
+- **압축 glTF**: `extensionsUsed` 를 보고 필요할 때만 Draco · Meshopt · KTX2 디코더를 씁니다. 디코더는 `scripts/sync-codecs.mjs` 가
+  `public/codecs` 로 복사해 오프라인에서도 동작합니다. KTX2 텍스처는 저장 · 인쇄에 픽셀이 필요해 보통 그림으로 풉니다.
+- **ZIP**: 안에서 3D 파일 하나를 고르고(형식 목록 순), 나머지는 그 파일이 있는 폴더 기준 이름으로 넘깁니다.
+- **저장**: 그림을 담는 형식은 `collectSurfaces`(재질마다 한 조각, 법선 · UV · 텍스처), 나머지는 `collectMeshes` + `canvasTextureSampler` 로
+  텍스처 색을 꼭짓점 색으로 옮깁니다. FBX 는 바이너리 7.4 를 직접 씁니다(뼈대 · 동작 제외).
+- `formatTable()` 이 정보 창의 표를 만듭니다. 여는 확장자는 `src-tauri/src/files.rs` 의 `OPENABLE` 에도 있어야 하며 시험이 확인합니다.
 
 ## 3D 프린트용 저장 (`lib/print3d.js`, `Print3DDialog.jsx`)
 

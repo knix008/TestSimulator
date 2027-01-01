@@ -172,6 +172,30 @@ class MeshOps(unittest.TestCase):
                 self.assertEqual(ops.set_metal(m, mode), changed)
                 self.assertEqual(ops.metal_share(m), 0 if changed else before)
 
+    def test_dark_textures_are_lifted_to_the_picture_and_bright_ones_stay(self):
+        def painted(level):
+            m = trimesh.creation.box()
+            grid = np.full((32, 32, 3), level, np.uint8)
+            grid[:8], grid[8:12] = 0, 255                       # black and white parts
+            uv = np.random.default_rng(1).random((len(m.vertices), 2))
+            m.visual = trimesh.visual.TextureVisuals(uv=uv, material=trimesh.visual.material.PBRMaterial(baseColorTexture=Image.fromarray(grid)))
+            return m
+
+        picture = np.zeros((40, 40, 4), np.uint8)
+        picture[10:30, 10:30] = (150, 150, 150, 255)
+        picture = Image.fromarray(picture)
+        dark = painted(70)
+        self.assertGreater(ops.match_brightness(dark, picture), 1.1)
+        out = np.asarray(dark.visual.material.baseColorTexture)
+        self.assertGreater(out[20, 20, 0], 80)
+        self.assertEqual((out[0, 0, 0], out[9, 0, 0]), (0, 255))
+        bright = painted(230)
+        self.assertEqual(ops.match_brightness(bright, picture), 1.0)
+        self.assertEqual(np.asarray(bright.visual.material.baseColorTexture)[20, 20, 0], 230)
+        # Nothing to compare with: no transparent background, or no texture.
+        self.assertEqual(ops.match_brightness(painted(70), picture.convert("RGB")), 1.0)
+        self.assertEqual(ops.match_brightness(trimesh.creation.box(), picture), 1.0)
+
     def test_cut_out_edge_loses_the_background_colour(self):
         from mymeshmaker.models.trellis2 import crisp_edge
 

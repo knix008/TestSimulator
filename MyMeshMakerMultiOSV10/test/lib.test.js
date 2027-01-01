@@ -235,7 +235,7 @@ describe('colour defaults', () => {
     // Chosen after the change: kept.
     expect(normalizeView({ toneMapping: 'aces', colorRev: 2 }).toneMapping).toBe('aces');
     expect(normalizeView({ toneMapping: 'agx' }).toneMapping).toBe('agx');
-    expect(normalizeView({}).colorRev).toBe(3);
+    expect(normalizeView({}).colorRev).toBe(4);
   });
 });
 
@@ -252,6 +252,23 @@ describe('scene light', () => {
     const again = normalize({ ...s, view: { ...s.view, envIntensity: 0.8 }, lights: [{ ...s.lights[0], intensity: 2.2 }] });
     expect(again.view.envIntensity).toBe(0.8);
     expect(again.lights[0].intensity).toBe(2.2);
+  });
+
+  it('moves the dim defaults of 1.0.0 to the brighter ones, and only those', () => {
+    const dim = { view: { colorRev: 3, envIntensity: 0.18 }, lights: [
+      { id: 'key', type: 'directional', name: 'Key', color: '#ffffff', intensity: 2.9, position: [1.3, 1.3, 0] },
+      { id: 'fill', type: 'point', name: 'Fill', color: '#cfe0ff', intensity: 0.4, position: [-0.9, 0.9, 0.8] },
+      { id: 'sky', type: 'hemisphere', name: 'Sky', color: '#ffffff', groundColor: '#555555', intensity: 0.12 },
+    ] };
+    const s = normalize(dim);
+    expect(s.view.envIntensity).toBe(DEFAULT_VIEW.envIntensity);
+    s.lights.forEach((l, i) => expect(l).toMatchObject({ intensity: DEFAULT_LIGHTS[i].intensity }));
+    expect(s.lights[0].position).toEqual(DEFAULT_LIGHTS[0].position);
+    expect(s.lights[2].groundColor).toBe(DEFAULT_LIGHTS[2].groundColor);
+    const mine = normalize({ ...dim, view: { colorRev: 3, envIntensity: 0.3 }, lights: [{ ...dim.lights[0], intensity: 1 }] });
+    expect([mine.view.envIntensity, mine.lights[0].intensity, mine.lights[0].position]).toEqual([0.3, 1, [1.3, 1.3, 0]]);
+    // Chosen after the change: kept.
+    expect(normalize({ ...dim, view: { colorRev: 4, envIntensity: 0.18 } }).view.envIntensity).toBe(0.18);
   });
 
   it('keeps what the user had changed', () => {

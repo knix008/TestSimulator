@@ -195,7 +195,8 @@ class Service:
         """Reads again whether a model is installed, after its files changed."""
         st = self.model_status.get(model_id)
         if st and st["status"] in ("installed", "ready", "not-installed") and not self._is_complete(self.models.get(model_id)):
-            st.update(status="unknown", error="")
+            # Never "unknown" in between: the window may be asking right now.
+            st.update(status="not-installed", error="")
             self._refresh_model_status()
 
     def ensure_model(self, model_id, quiet=False, load=True, again=False):

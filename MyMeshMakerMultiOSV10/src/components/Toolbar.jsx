@@ -530,16 +530,16 @@ export default function Toolbar({
             label={t('toolbar.export')}
             tip={t('tip.exportMenu')}
             showLabel
-            width={280}
+            width={580}
             disabled={!hasModel}
           >
             <div className="dd-head"><span>{t('toolbar.exportAs')}</span></div>
-            <ul className="dd-list">
+            <ul className="dd-list two">
               {EXPORT_FORMATS.map((f) => (
                 <li key={f.id}>
                   <button className={`dd-item${settings.exportFormat === f.id ? ' active' : ''}`} onClick={() => onExport(f.id)} title={f.name}>
                     <IconExport size={15} /><span className="dd-name wide">{f.name}</span>
-                    {f.textures ? null : <span className="dd-key">{t('toolbar.noTextures')}</span>}
+                    <span className="dd-key">{t(`formats.${f.textures ? 'textures' : f.points ? 'points' : f.colors === false ? 'shape' : 'colors'}`)}</span>
                   </button>
                 </li>
               ))}

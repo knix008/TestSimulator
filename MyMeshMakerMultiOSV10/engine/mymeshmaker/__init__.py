@@ -12,4 +12,4 @@ run (installer.py), while it already answers /api/health and /api/logs, so the
 app can show the installation in its log panel.
 """
 
-__version__ = "1.0.0"
+__version__ = "1.0.2"

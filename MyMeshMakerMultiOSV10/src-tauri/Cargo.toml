@@ -1,6 +1,6 @@
 [package]
 name = "mymeshmaker"
-version = "1.0.0"
+version = "1.0.2"
 description = "Makes 3D models from an image, text, a video or photos on this computer, with textures, remeshing, skeletons, a format converter and 3D-printer export"
 authors = ["SHKWON <knix008@naver.com>"]
 license = "MIT"

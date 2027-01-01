@@ -129,7 +129,7 @@
       <li><b>로컬 실행이 기본</b> — 이미지가 컴퓨터 밖으로 나가지 않습니다. 유료 Stability AI API는 설정에서 직접 켜야만 쓰입니다.</li>
       <li><b>GPU가 있으면 GPU, 없으면 CPU</b> — 따로 고를 필요가 없습니다. GPU에서 실패하면 자동으로 CPU에서 다시 변환합니다.</li>
       <li><b>자동 설치</b> — Python, PyTorch, 모델을 처음 실행할 때 알아서 설치합니다. 과정은 하단 로그 패널에 보입니다.</li>
-      <li><b>3D 뷰어 · 변환기</b> — GLB, glTF, OBJ, STL, PLY, FBX, DAE, 3MF, 3DS, USDZ 등을 열고 GLB, glTF, OBJ, STL, PLY, USDZ, 3MF, AMF, DAE, VRML, VTK, PCD, XYZ로 내보냅니다. 여러 방향의 그림을 A4로 인쇄합니다.</li>
+      <li><b>3D 뷰어 · 변환기</b> — GLB, glTF, OBJ, STL, PLY, FBX, DAE, 3MF, 3DS, USDZ, X3D, DXF 등 24가지 형식을 열고 GLB, glTF, FBX, OBJ, STL, PLY, USDZ, 3MF, AMF, DAE, VRML, X3D, VTK, OFF, DXF, PCD, XYZ로 내보냅니다. 여러 방향의 그림을 A4로 인쇄합니다.</li>
       <li><b>3D 프린터로 바로</b> — mm 크기 · Z 위쪽 · 바닥에 놓기 · 구멍 메우기 · 면 방향 정리를 거친 3MF(색 포함) · STL로 저장하고, 닫힌(수밀) 메시인지 보여 줍니다 (<a href="#print3d">18장</a>).</li>
       <li><b>튜토리얼과 예제</b> — 실제 화면을 움직이며 41단계로 안내하는 튜토리얼과, 바로 열어 볼 수 있는 글에서 만든 예제 40개(그림 · 3D 모델 · 동영상)가 들어 있습니다.</li>
     </ul>
@@ -139,7 +139,7 @@
 
     <h2 id="install">2. 설치와 첫 실행</h2>
     <ol class="steps">
-      <li>설치 파일(Windows <code>MyMeshMaker_1.0.0_x64-setup.exe</code>, macOS <code>.dmg</code>, Linux <code>.AppImage</code>/<code>.deb</code>)을 실행합니다.</li>
+      <li>설치 파일(Windows <code>MyMeshMaker_1.0.2_x64-setup.exe</code>, macOS <code>.dmg</code>, Linux <code>.AppImage</code>/<code>.deb</code>)을 실행합니다.</li>
       <li>프로그램을 처음 열면 <b>엔진</b>이 자동으로 설치됩니다. 순서는 다음과 같습니다.
         <table>
           <tr><th>단계</th><th>내용</th><th>크기(대략)</th></tr>
@@ -217,6 +217,7 @@
       <tr><td>표면 다듬기</td><td>울퉁불퉁한 표면을 고르게 하는 횟수(부피 유지). 0은 그대로. SF3D · SPAR3D · TripoSR 추천 10, TRELLIS 2.</td></tr>
       <tr><td>형상 해상도 · 최대 면 수 · 텍스처 해상도 · 단계 · 시드 (TRELLIS.2)</td><td>기본은 512 · 60,000면 · 2048 · 12단계입니다. 시드를 바꾸면 다른 모양이 나옵니다.</td></tr>
       <tr><td>금속 재질 (TRELLIS.2)</td><td>모델이 털이나 천까지 금속으로 보면 결과가 어두워집니다. <b>자동으로 고치기</b>(기본)는 거의 전부가 금속일 때만 무광으로 바꿉니다. 갑옷이나 칼처럼 온통 금속인 물체는 <b>모델 그대로</b>를 고르세요.</td></tr>
+      <tr><td>그림에 밝기 맞추기 (TRELLIS.2)</td><td>모델이 만든 색이 입력 그림보다 어두우면 텍스처를 조금 밝힙니다(기본 켜짐). 이미 밝은 것은 그대로 둡니다.</td></tr>
       <tr><td>이미지 따르기 강도 · 시드 (SPAR3D)</td><td>점 구름을 만드는 확산 모델의 강도(기본 3)와 시드(기본 0)</td></tr>
       <tr><td>구조 단계 수 · 구조 이미지 따르기 · 세부 단계 수 · 세부 이미지 따르기 · 시드 (TRELLIS)</td><td>1단계(물체가 차지하는 칸 찾기)와 2단계(칸마다 모양 · 색 채우기)의 단계 수와 강도. 기본은 TRELLIS 데모값(12 · 7.5 · 12 · 3 · 시드 0)입니다. 단계를 줄이면 빨라지고 거칠어집니다.</td></tr>
     </table>
@@ -280,14 +281,17 @@
     <p><b>3D 파일 열기</b>(<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd>) 또는 끌어다 놓기로 엽니다.</p>
     <table>
       <tr><th>형식</th><th>확장자</th></tr>
-      <tr><td>glTF</td><td>.glb .gltf</td></tr>
-      <tr><td>Wavefront OBJ (+MTL, 텍스처)</td><td>.obj</td></tr>
-      <tr><td>STL · PLY</td><td>.stl .ply</td></tr>
+      <tr><td>glTF (Draco · Meshopt · KTX2 압축 포함) · VRM</td><td>.glb .gltf .vrm</td></tr>
+      <tr><td>OBJ (+MTL, 텍스처)</td><td>.obj</td></tr>
+      <tr><td>STL · PLY · OFF</td><td>.stl .ply .off</td></tr>
       <tr><td>FBX · COLLADA · KMZ</td><td>.fbx .dae .kmz</td></tr>
-      <tr><td>3MF · AMF · 3DS · LightWave</td><td>.3mf .amf .3ds .lwo</td></tr>
+      <tr><td>3MF · AMF · 3DS · LWO</td><td>.3mf .amf .3ds .lwo</td></tr>
       <tr><td>USD</td><td>.usdz .usda .usdc .usd</td></tr>
-      <tr><td>VRML · VTK</td><td>.wrl .vrml .vtk .vtp</td></tr>
+      <tr><td>VRML · X3D · VTK</td><td>.wrl .vrml .x3d .vtk .vtp</td></tr>
+      <tr><td>DXF (3DFACE · 폴리페이스 · MESH 면)</td><td>.dxf</td></tr>
+      <tr><td>복셀 · MD2 · Draco</td><td>.vox .md2 .drc</td></tr>
       <tr><td>점 구름</td><td>.pcd .xyz</td></tr>
+      <tr><td>모델과 텍스처를 묶은 ZIP</td><td>.zip</td></tr>
     </table>
     <p>OBJ의 MTL과 텍스처, .gltf의 .bin과 그림처럼 <b>함께 쓰는 파일</b>은 데스크톱 앱에서는 같은 폴더에서 자동으로 찾습니다. 웹 버전에서는 열기 대화상자에서 그 파일들을 <b>함께 선택</b>하거나 함께 끌어다 놓으세요.</p>
 
@@ -310,7 +314,7 @@
       <li><b>눈금자</b>: X · Z 축을 따라 작은 칸마다 눈금, 큰 칸마다 길이가 쓰여 있고, 모델 뒤 모서리에 높이(Y) 눈금자가 섭니다. 단위는 m · cm · mm · in 또는 표시 안 함.</li>
       <li><b>경계 상자</b>: 모델을 감싸는 상자와 X · Y · Z 치수를 보입니다.</li>
     </ul>
-    <p>배경(테마 색 · 단색 · 그라데이션 · 환경 그림), 환경 반사광, 톤 매핑, 노출, 그림자도 장면 탭에서 바꿉니다.</p>
+    <p>배경(테마 색 · 단색 · 그라데이션 · 환경 그림), 환경 반사광, 톤 매핑, 노출, 그림자도 장면 탭에서 바꿉니다. 모델이 어둡거나 밝게 보이면 <b>노출</b>이나 <b>환경 반사광</b> 세기를 바꾸세요. 파일의 색은 바뀌지 않습니다.</p>
 
     <h2 id="lights">12. 광원</h2>
     <figure><img src="images/lights.png" alt="광원 탭"><figcaption>광원 탭. 화면의 광원 공에 이동 손잡이가 붙어 있습니다</figcaption></figure>
@@ -363,23 +367,31 @@
     <p>만든 모델과 그림은 왼쪽 패널의 <b>라이브러리</b>에 자동으로 쌓이고, 프로그램을 다시 열어도 남아 있습니다. 이름 · 쓴 글로 찾고, 별표를 붙이고, 여러 개를 골라 ZIP 하나로 저장하거나 지울 수 있습니다. 오래된 것부터 정리될 때도 별표를 붙인 것은 지워지지 않습니다.</p>
 
     <h2 id="save">17. 저장과 형식 변환</h2>
-    <p>파일 단추 바로 오른쪽의 <b>저장</b>(<kbd>Ctrl</kbd>+<kbd>S</kbd>)은 보이는 모델을 GLB로 저장합니다(회전 · 배율을 바꾸지 않았으면 원래 파일 그대로). <b>내보내기</b>(<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd>) 메뉴에서 다른 형식이나 화면 그림(PNG)을 고릅니다. 어떤 형식으로 연 파일이든 다른 형식으로 바꿔 내보낼 수 있습니다.</p>
+    <p>파일 단추 바로 오른쪽의 <b>저장</b>(<kbd>Ctrl</kbd>+<kbd>S</kbd>)은 보이는 모델을 GLB로 저장합니다(회전 · 배율을 바꾸지 않았으면 원래 파일 그대로). 데스크톱 앱에서는 저장 창의 <b>파일 형식</b>에서 다른 형식도 고를 수 있습니다. <b>내보내기</b>(<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd>) 메뉴에서 다른 형식이나 화면 그림(PNG)을 고릅니다. 어떤 형식으로 연 파일이든 다른 형식으로 바꿔 내보낼 수 있습니다.</p>
     <table>
       <tr><th>형식</th><th>텍스처</th><th>쓰임</th></tr>
       <tr><td>glTF Binary (.glb)</td><td>포함</td><td>웹 · 게임 엔진 · 3D 편집기 (권장)</td></tr>
       <tr><td>glTF (.gltf)</td><td>포함(파일 안에)</td><td>사람이 읽는 JSON</td></tr>
-      <tr><td>Wavefront OBJ (.obj)</td><td>없음</td><td>여러 프로그램 호환</td></tr>
-      <tr><td>STL (.stl, 바이너리 / ASCII)</td><td>없음</td><td>3D 프린팅 (크기 · 방향 그대로 — 프린터용은 <a href="#print3d">18장</a>)</td></tr>
-      <tr><td>PLY (.ply, 바이너리 / ASCII)</td><td>정점 색</td><td>점 구름 · 스캔 데이터</td></tr>
-      <tr><td>USDZ (.usdz)</td><td>포함</td><td>Apple AR Quick Look</td></tr>
-      <tr><td>3D Manufacturing (.3mf)</td><td>재질 색 · 정점 색</td><td>3D 프린팅 (슬라이서)</td></tr>
-      <tr><td>AMF (.amf)</td><td>재질 색</td><td>3D 프린팅</td></tr>
-      <tr><td>COLLADA (.dae)</td><td>재질 색 · 정점 색</td><td>SketchUp · 여러 3D 프로그램</td></tr>
-      <tr><td>VRML 2.0 (.wrl)</td><td>재질 색 · 정점 색</td><td>오래된 CAD · 과학 도구</td></tr>
-      <tr><td>VTK (.vtk)</td><td>정점 색</td><td>ParaView · 과학 시각화</td></tr>
+      <tr><td>FBX (.fbx)</td><td>포함(파일 안에)</td><td>게임 엔진 · 3D 편집기</td></tr>
+      <tr><td>OBJ (.obj)</td><td>꼭짓점 색</td><td>여러 프로그램 호환</td></tr>
+      <tr><td>OBJ + MTL (.zip)</td><td>포함(그림 파일)</td><td>OBJ · MTL · 텍스처를 ZIP 하나로. 다른 프로그램에서는 압축을 풀어 엽니다</td></tr>
+      <tr><td>STL (.stl, 바이너리 / ASCII)</td><td>없음(형상만)</td><td>3D 프린팅 (크기 · 방향 그대로 — 프린터용은 <a href="#print3d">18장</a>)</td></tr>
+      <tr><td>PLY (.ply, 바이너리 / ASCII)</td><td>꼭짓점 색</td><td>스캔 데이터</td></tr>
+      <tr><td>USDZ (.usdz)</td><td>포함</td><td>모바일 증강 현실</td></tr>
+      <tr><td>3D Manufacturing (.3mf)</td><td>꼭짓점 색 · 재질 색</td><td>3D 프린팅 (슬라이서)</td></tr>
+      <tr><td>AMF (.amf)</td><td>꼭짓점 색 · 재질 색</td><td>3D 프린팅</td></tr>
+      <tr><td>COLLADA (.dae)</td><td>꼭짓점 색 · 재질 색</td><td>여러 3D 프로그램</td></tr>
+      <tr><td>VRML 2.0 (.wrl) · X3D (.x3d)</td><td>꼭짓점 색 · 재질 색</td><td>웹 3D · 과학 도구</td></tr>
+      <tr><td>VTK (.vtk)</td><td>꼭짓점 색</td><td>과학 시각화</td></tr>
+      <tr><td>OFF (.off)</td><td>꼭짓점 색</td><td>기하 처리 도구</td></tr>
+      <tr><td>DXF (.dxf)</td><td>면마다 한 색</td><td>CAD (삼각형마다 3DFACE 하나)</td></tr>
       <tr><td>PCD · XYZ (.pcd, .xyz)</td><td>점 색</td><td>점 구름 (정점만, 면 없음)</td></tr>
     </table>
-    <p>3MF · AMF · DAE 파일에는 설정 → 장면의 <b>단위</b>가 함께 기록됩니다(숫자는 그대로).</p>
+    <p>3MF · AMF · DAE 파일에는 설정 → 장면의 <b>단위</b>가 함께 기록됩니다(숫자는 그대로). FBX도 단위를 기록합니다.</p>
+    <p>텍스처를 담지 못하는 형식에는 텍스처의 색을 <b>꼭짓점 색</b>으로 넣습니다. 꼭짓점이 적은 모델은 무늬가 흐려지므로, 무늬가 중요하면 텍스처를 포함하는 형식을 고르세요. 뼈대와 동작은 GLB · glTF에만 저장됩니다.</p>
+    <h3>지원 형식 한눈에 보기</h3>
+    <figure><img src="images/about.png" alt="프로그램 정보 창의 지원 형식 표"><figcaption>도움말 → 정보: 열 수 있는 형식, 저장할 수 있는 형식, 저장되는 내용</figcaption></figure>
+    <p>STEP · IGES 같은 CAD 곡면 형식과 Meshopt의 KHR 판(EXT 판은 됩니다)은 열 수 없습니다.</p>
     <p><b>화면 저장</b>은 지금 보이는 화면을 PNG로 저장합니다. 왼쪽 기록의 저장 버튼은 그 결과를 원래 파일 그대로 저장합니다. 설정 → 파일에서 <b>변환 결과를 원본 이미지 옆에 자동 저장</b>을 켤 수 있습니다(데스크톱).</p>
 
     <h3>인쇄</h3>
@@ -498,7 +510,7 @@
     </ul>
     <p>컴파일이 필요한 확장(<code>texture_baker</code>, <code>uv_unwrapper</code>, <code>torchmcubes</code>, TRELLIS의 <code>xformers</code> · <code>spconv</code> · <code>kaolin</code>)은 같은 일을 하는 PyTorch · scikit-image 코드로 바꿔 실행합니다. 예제 40개는 이 프로그램으로 글에서 만든 것입니다. 자세한 내용은 설치 폴더의 <code>NOTICE.md</code>, <code>LICENSE-MODELS.md</code>에 있습니다.</p>
 
-    <footer>MyMeshMaker 1.0.0 · © SHKWON (knix008@naver.com) · MIT License · Powered by Stability AI</footer>
+    <footer>MyMeshMaker 1.0.2 · © SHKWON (knix008@naver.com) · MIT License · Powered by Stability AI</footer>
   </main>
 </div>
 </body>

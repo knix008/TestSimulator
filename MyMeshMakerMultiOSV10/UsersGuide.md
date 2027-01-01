@@ -25,7 +25,7 @@
    | TRELLIS.2 | 가장 정교한 모양과 텍스처. NVIDIA GPU 필요 |
 
 3. **3D로 변환**(F5). 취소는 Esc.
-4. 결과를 살펴보고 **저장**(Ctrl+S, GLB, 파일 버튼 오른쪽) 또는 **내보내기**(Ctrl+Shift+S) — GLB · glTF · OBJ · STL · PLY · USDZ · 3MF · AMF · DAE · VRML · VTK · PCD · XYZ · PNG.
+4. 결과를 살펴보고 **저장**(Ctrl+S, GLB, 파일 버튼 오른쪽) 또는 **내보내기**(Ctrl+Shift+S) — GLB · glTF · FBX · OBJ(단독 · MTL+텍스처 ZIP) · STL · PLY · USDZ · 3MF · AMF · DAE · VRML · X3D · VTK · OFF · DXF · PCD · XYZ · PNG.
 5. **3D 프린트용 저장**(Ctrl+Shift+P) — 아래 5장.
 6. **인쇄**(Ctrl+P, 종이에): 한 방향 · 4방향 · 6방향 · 방향별 한 장, 미리 보기를 보며 프린터 · 매수 · 방향을 고릅니다.
 
@@ -59,8 +59,15 @@ GPU 가 있으면 GPU, 없으면 CPU 를 씁니다. GPU 에서 실패하면 자�
 
 ## 4. 3D 파일 열기 · 형식 변환
 
-**3D 파일 열기**(Ctrl+Shift+O): GLB · glTF · OBJ(+MTL) · STL · PLY · FBX · DAE · 3MF · 3DS · USDZ · VRML · VTK · AMF · PCD · XYZ · KMZ · LWO.
+**3D 파일 열기**(Ctrl+Shift+O): GLB · glTF(Draco · Meshopt · KTX2 압축 포함) · VRM · OBJ(+MTL · 텍스처) · STL · PLY · FBX · DAE · 3MF · 3DS · USDZ/USDA/USDC · VRML · X3D · VTK · AMF · OFF · DXF · VOX · MD2 · DRC · PCD · XYZ · KMZ · LWO · ZIP(모델과 텍스처 묶음).
 열린 모델을 다른 형식으로 저장하면 형식 변환이 됩니다. 모델 탭의 회전 · 배율이 함께 적용됩니다.
+
+- **텍스처까지** 저장: GLB · glTF · FBX · USDZ · OBJ + MTL(ZIP). **꼭짓점 색**으로 저장: OBJ · PLY · 3MF · AMF · DAE · VRML · X3D · VTK · OFF · DXF. **형상만**: STL. **점**: PCD · XYZ.
+- **뼈대와 동작**은 GLB · glTF 에만 저장됩니다.
+- 데스크톱 앱의 **저장**(Ctrl+S) 창에서도 파일 형식을 고를 수 있습니다.
+- 형식 전체 표는 도움말 → **정보** 창에 있습니다. STEP · IGES 같은 CAD 곡면 형식은 지원하지 않습니다.
+
+**화면이 어둡거나 밝으면** 장면 탭의 **노출** 또는 **환경 반사광** 세기를 바꾸세요. [기본값]은 프로그램의 기본 밝기로 되돌립니다.
 
 ## 5. 3D 프린터로 뽑기
 

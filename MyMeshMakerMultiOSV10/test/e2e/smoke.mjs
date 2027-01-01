@@ -233,7 +233,7 @@ async function main() {
         }
         return out;
       })()`);
-      for (const k of ['glb', 'gltf', 'obj', 'stl', 'stl-ascii', 'ply', 'ply-ascii', '3mf', 'amf', 'dae', 'wrl', 'vtk']) {
+      for (const k of ['glb', 'gltf', 'obj', 'stl', 'stl-ascii', 'ply', 'ply-ascii', '3mf', 'amf', 'dae', 'wrl', 'vtk', 'off', 'x3d', 'dxf', 'fbx', 'obj-zip']) {
         assert(rt[k] === rt.tris, `${k}: ${rt[k]} triangles, expected ${rt.tris}`);
       }
       for (const k of ['pcd', 'xyz']) assert(rt[k] === rt.verts, `${k}: ${rt[k]} points, expected ${rt.verts}`);

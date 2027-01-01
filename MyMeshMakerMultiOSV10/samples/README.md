@@ -38,7 +38,7 @@ All made with this program from the words in `scripts/examples.json`: pictures w
 | --- | --- | --- |
 | `robot.glb` | glTF Binary | 재질 색 포함 |
 | `shapes.gltf` | glTF (JSON, 데이터 내장) | 도형 다섯 개 |
-| `mug.obj` + `mug.mtl` | Wavefront OBJ + MTL | 데스크톱은 같은 폴더의 MTL 을 자동으로, 웹은 두 파일을 함께 선택 |
+| `mug.obj` + `mug.mtl` | OBJ + MTL | 데스크톱은 같은 폴더의 MTL 을 자동으로, 웹은 두 파일을 함께 선택 |
 | `pawn.stl` | STL (바이너리) | 색 없음 — 3D 프린팅용 |
 | `tree.ply` | PLY (바이너리) | |
 | `toy-car.usdz` | USDZ | Apple AR Quick Look |

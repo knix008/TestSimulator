@@ -3,11 +3,14 @@ import { useTranslation } from 'react-i18next';
 import Modal from './Modal.jsx';
 import { IconInfo, IconCopy, IconCheck, IconClose } from './Icons.jsx';
 import { appInfo, copyText, isDesktop, openExternal } from '../lib/platform.js';
+import { formatTable, IMAGE_EXTENSIONS } from '../lib/formats.js';
+import { VIDEO_EXTENSIONS } from '../lib/tasks.js';
 import buildInfo from '../build-info.json';
 
 const AUTHOR = 'SHKWON(knix008@naver.com)';
 
-// Program information: what it is, which build is running, who made it, and
+// Program information: what it is, which build is running, who made it, the
+// files it reads and writes (from the same lists the program works with), and
 // the notices the models' licenses ask for ("Powered by Stability AI").
 export default function AboutDialog({ open, onClose, health }) {
   const { t } = useTranslation();
@@ -30,7 +33,7 @@ export default function AboutDialog({ open, onClose, health }) {
   const engine = health ? `${health.version} · Python ${health.python} · PyTorch ${health.torch || '—'} · ${health.device?.name || '—'}` : '—';
 
   const rows = [
-    [t('about.version'), buildInfo.version || info.version || '1.0.0'],
+    [t('about.version'), buildInfo.version || info.version || '—'],
     [t('about.built'), built],
     [t('about.commit'), buildInfo.gitCommit || '—'],
     [t('about.platform'), platform],
@@ -52,8 +55,13 @@ export default function AboutDialog({ open, onClose, health }) {
     ['three.js', 'MIT', 'https://threejs.org'],
   ];
 
+  const types = formatTable();
+  const dots = (list) => list.map((e) => `.${e}`).join(' ');
+
   const doCopy = async () => {
-    const text = ['MyMeshMaker', ...rows.map(([k, v]) => `${k}: ${v}`), '', ...models.map(([n, l]) => `${n} — ${l}`)].join('\n');
+    const text = ['MyMeshMaker', ...rows.map(([k, v]) => `${k}: ${v}`), '', ...models.map(([n, l]) => `${n} — ${l}`), '',
+      t('about.formats'), ...types.map((f) => `${f.name} (${dots(f.ext)}): ${[t('about.open'), f.save && `${t('about.save')} — ${t(`formats.${f.keeps}`)}`].filter(Boolean).join(', ')}`),
+      `${t('about.images')}: ${dots(IMAGE_EXTENSIONS)}`, `${t('about.videos')}: ${dots(VIDEO_EXTENSIONS)}`].join('\n');
     try {
       await copyText(text);
       setCopied(true);
@@ -67,7 +75,7 @@ export default function AboutDialog({ open, onClose, health }) {
       title={t('about.title')}
       icon={IconInfo}
       onClose={onClose}
-      width={580}
+      width={1060}
       className="about-modal"
       windowName="about"
       closeLabel={t('about.close')}
@@ -90,6 +98,8 @@ export default function AboutDialog({ open, onClose, health }) {
         </div>
       </div>
 
+      <div className="about-split">
+      <div>
       <table className="kv about-kv">
         <tbody>
           {rows.map(([k, v]) => (
@@ -116,6 +126,31 @@ export default function AboutDialog({ open, onClose, health }) {
           ))}
         </tbody>
       </table>
+      <h4 className="about-formats-title">{t('about.images')}</h4>
+      <p className="about-list">{dots(IMAGE_EXTENSIONS)}</p>
+      <h4 className="about-formats-title">{t('about.videos')}</h4>
+      <p className="about-list">{dots(VIDEO_EXTENSIONS)}</p>
+      </div>
+      <div>
+        <h4 className="about-formats-title">{t('about.formats')}</h4>
+        <table className="about-types">
+          <thead>
+            <tr><th>{t('about.format')}</th><th>{t('about.ext')}</th><th>{t('about.open')}</th><th>{t('about.save')}</th><th>{t('about.keeps')}</th></tr>
+          </thead>
+          <tbody>
+            {types.map((f) => (
+              <tr key={f.id} data-format={f.id}>
+                <th>{f.name}</th>
+                <td>{dots(f.ext)}</td>
+                <td className="ok">{f.open ? '✓' : ''}</td>
+                <td className="ok">{f.save ? '✓' : ''}</td>
+                <td>{f.keeps ? t(`formats.${f.keeps}`) : '—'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      </div>
       <p className="capture-note about-powered">Powered by Stability AI · {t('about.notice')}</p>
     </Modal>
   );

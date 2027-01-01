@@ -45,10 +45,10 @@ export function stepFontSize(size, dir, step = 1) {
 // The three lights a new scene gets: a key light, a cooler fill light and a
 // soft sky / ground light. Ids stay stable so dragging one updates it.
 export const DEFAULT_LIGHTS = [
-  // To the side of the usual view, so that one side of the model is in shade.
-  { id: 'key', type: 'directional', name: 'Key', color: '#ffffff', intensity: 2.9, position: [1.3, 1.3, 0], castShadow: true, enabled: true },
-  { id: 'fill', type: 'point', name: 'Fill', color: '#cfe0ff', intensity: 0.4, position: [-0.9, 0.9, 0.8], castShadow: false, enabled: true, distance: 0 },
-  { id: 'sky', type: 'hemisphere', name: 'Sky', color: '#ffffff', groundColor: '#555555', intensity: 0.12, enabled: true },
+  // A little to the side of the usual view: the front is lit, one side shaded.
+  { id: 'key', type: 'directional', name: 'Key', color: '#ffffff', intensity: 2.7, position: [1.1, 1.3, 0.9], castShadow: true, enabled: true },
+  { id: 'fill', type: 'point', name: 'Fill', color: '#cfe0ff', intensity: 0.6, position: [-0.9, 0.9, 0.8], castShadow: false, enabled: true, distance: 0 },
+  { id: 'sky', type: 'hemisphere', name: 'Sky', color: '#ffffff', groundColor: '#9a9a9a', intensity: 0.9, enabled: true },
 ];
 
 export const DEFAULT_VIEW = {
@@ -71,13 +71,13 @@ export const DEFAULT_VIEW = {
   bgColor: '#3a3f4a',
   bgColor2: '#101215',
   environment: true,
-  // Low enough for the lights to shape the model: at 0.8 the lit side was
-  // burnt out and the shaded side nearly as bright.
-  envIntensity: 0.18,
+  // Measured against the pictures of the examples: at 0.18 models showed at
+  // half the brightness of their picture, at 0.8 the lights barely shaped them.
+  envIntensity: 0.5,
   // Neutral (Khronos PBR Neutral) keeps the model's base colours: ACES pushed
   // orange towards yellow and washed out bright colours.
   toneMapping: 'neutral',    // aces | agx | neutral | none
-  colorRev: 3,               // see normalizeView: what earlier saves had as defaults
+  colorRev: 4,               // see normalizeView: what earlier saves had as defaults
   exposure: 1,
   shadows: true,
   shadowOpacity: 0.5,
@@ -188,7 +188,9 @@ export function normalizeView(raw) {
     if (out.envIntensity === 0.8) out.envIntensity = DEFAULT_VIEW.envIntensity;
     if (out.shadowOpacity === 0.3) out.shadowOpacity = DEFAULT_VIEW.shadowOpacity;
   }
-  out.colorRev = 3;
+  // Before colorRev 4 it was lit too dimly.
+  if (!(Number(raw.colorRev) >= 4) && out.envIntensity === 0.18) out.envIntensity = DEFAULT_VIEW.envIntensity;
+  out.colorRev = 4;
   if (out.gridSize !== 'auto' && !(Number(out.gridSize) > 0)) out.gridSize = 'auto';
   out.gridDivisions = Math.min(20, Math.max(1, Math.round(out.gridDivisions)));
   out.fov = Math.min(100, Math.max(15, out.fov));
@@ -196,16 +198,24 @@ export function normalizeView(raw) {
   return out;
 }
 
-// The default lights before colorRev 3.
-const OLD_STRENGTH = { key: 2.2, fill: 2, sky: 0.6 };
-const OLD_KEY_AT = '0.9,1.4,0.8';
+// The default lights before each colorRev that changed them.
+const OLD_LIGHTS = [
+  { before: 3, strength: { key: 2.2, fill: 2, sky: 0.6 }, keyAt: '0.9,1.4,0.8' },
+  { before: 4, strength: { key: 2.9, fill: 0.4, sky: 0.12 }, keyAt: '1.3,1.3,0', ground: '#555555' },
+];
 
 export function relight(lights, rev) {
-  if (Number(rev) >= 3) return lights;
+  const past = OLD_LIGHTS.filter((o) => !(Number(rev) >= o.before));
   return lights.map((l) => {
-    if (OLD_STRENGTH[l.id] !== l.intensity) return l;
+    const old = past.find((o) => o.strength[l.id] === l.intensity);
+    if (!old) return l;
     const now = DEFAULT_LIGHTS.find((d) => d.id === l.id);
-    return { ...l, intensity: now.intensity, ...(l.id === 'key' && String(l.position) === OLD_KEY_AT ? { position: [...now.position] } : {}) };
+    return {
+      ...l,
+      intensity: now.intensity,
+      ...(l.id === 'key' && String(l.position) === old.keyAt ? { position: [...now.position] } : {}),
+      ...(l.id === 'sky' && l.groundColor === old.ground ? { groundColor: now.groundColor } : {}),
+    };
   });
 }
 

@@ -5,10 +5,11 @@ use std::path::{Path, PathBuf};
 /// What MyMeshMaker opens when the shell hands it a file (file
 /// association, "Open with", a second launch): pictures to convert and the
 /// 3D formats the viewer reads (src/lib/formats.js).
-const OPENABLE: [&str; 33] = [
+const OPENABLE: [&str; 39] = [
   "png", "jpg", "jpeg", "webp", "bmp", "gif", "tif", "tiff",
   "glb", "gltf", "obj", "stl", "ply", "fbx", "dae", "3mf", "3ds", "usdz", "usda", "usdc", "usd",
   "wrl", "vrml", "vtk", "vtp", "amf", "pcd", "xyz", "kmz", "lwo", "off", "x3d", "mtl",
+  "vrm", "dxf", "vox", "md2", "drc", "zip",
 ];
 
 fn is_openable(path: &Path) -> bool {

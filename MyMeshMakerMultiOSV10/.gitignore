@@ -84,6 +84,8 @@ __pycache__/
 *.pyc
 # copied from samples/ — npm run sync:samples (part of prepare:assets)
 public/samples/
+# decoders copied from three.js — npm run prepare:assets
+public/codecs/
 
 # The sample OBJ (the repository root ignores *.obj, meant for compiler output).
 !/samples/models/*.obj

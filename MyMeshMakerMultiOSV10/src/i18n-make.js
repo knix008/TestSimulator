@@ -154,7 +154,7 @@ export const koMake = {
     step1: '1. 재료 고르기', step1Text: '이미지를 열거나, 만들 것을 글로 쓰거나, 물체 둘레를 찍은 동영상·사진을 엽니다.',
     step2: '2. 3D로 만들기', step2Text: '[3D로 만들기]를 누르면 남은 GPU 메모리를 확인하고 알맞은 설정으로 만듭니다.',
     step3: '3. 도구로 다듬기', step3Text: '오른쪽 도구 탭에서 텍스처, 리메시, 뼈대·동작, 받침대, 조각 나누기를 씁니다.',
-    step4: '4. 저장 · 3D 프린트', step4Text: 'GLB, OBJ, STL, 3MF 등 13가지 형식으로 저장하거나 3D 프린터용으로 저장합니다.',
+    step4: '4. 저장 · 3D 프린트', step4Text: 'GLB, OBJ, STL, 3MF 등 17가지 형식으로 저장하거나 3D 프린터용으로 저장합니다.',
     poweredBy: 'TRELLIS.2 · TripoSR · Stable Fast 3D · SPAR3D · TRELLIS · FLUX.2 klein · Depth Anything 3',
   },
   samples: {
@@ -323,7 +323,7 @@ export const enMake = {
     step1: '1. Choose what to start from', step1Text: 'Open an image, write what to make, or open a video or photos taken round an object.',
     step2: '2. Make 3D', step2Text: 'Press Make 3D: the free GPU memory is checked and a setting that fits is used.',
     step3: '3. Refine with the tools', step3Text: 'The Tools tab on the right has textures, remeshing, skeleton and motions, bases and splitting.',
-    step4: '4. Save or 3D print', step4Text: 'Save in 13 formats such as GLB, OBJ, STL and 3MF, or for a 3D printer.',
+    step4: '4. Save or 3D print', step4Text: 'Save in 17 formats such as GLB, OBJ, STL and 3MF, or for a 3D printer.',
     poweredBy: 'TRELLIS.2 · TripoSR · Stable Fast 3D · SPAR3D · TRELLIS · FLUX.2 klein · Depth Anything 3',
   },
   samples: {

@@ -795,6 +795,64 @@ def set_metal(mesh, mode="correct"):
     return True
 
 
+# TRELLIS.2's colours often come out darker than the picture they were made
+# from, though some are right. The texture is lifted until its mean brightness
+# reaches this share of the picture's (a photo also holds highlights, which a
+# surface colour must not), and never by much: a stronger gamma turned black
+# leather grey and washed out the colours.
+PICTURE_SHARE = 0.8
+MOST_LIFT = 1.3
+
+
+def _luma(rgb):
+    return np.asarray(rgb, np.float64) @ np.array([0.2126, 0.7152, 0.0722])
+
+
+def _lift(rgb, gamma):
+    """Brighter by a gamma on the brightness alone: the hue and the
+    saturation stay, and nothing goes beyond white."""
+    y = np.maximum(_luma(rgb), 1 / 255)
+    gain = np.minimum(y ** (1 / gamma) / y, 1 / np.maximum(rgb.max(axis=-1), 1 / 255))
+    return rgb * np.maximum(gain, 1)[..., None]
+
+
+def match_brightness(mesh, picture):
+    """Lifts a too dark base colour texture towards the picture (RGBA, the
+    background cut out) with one gamma for all parts, so black and white stay.
+    Never darkens. Changes the mesh; returns the gamma (1.0: left alone)."""
+    from PIL import Image
+
+    a = np.asarray(picture.convert("RGBA"), np.float64) / 255.0
+    solid = a[..., 3] > 0.9
+    parts = [p for p in as_list(mesh) if getattr(getattr(p.visual, "material", None), "baseColorTexture", None) is not None]
+    if not parts or solid.mean() < 0.002 or solid.all():
+        return 1.0
+    target = PICTURE_SHARE * _luma(a[solid][:, :3]).mean()
+    seen, area = [], []
+    for p in parts:
+        uv = np.asarray(p.visual.uv, np.float64)[p.faces].mean(axis=1)
+        seen.append(_bilinear(p.visual.material.baseColorTexture, uv)[:, :3])
+        area.append(np.asarray(p.area_faces) + 1e-12)
+    seen, area = np.clip(np.concatenate(seen), 0, 1), np.concatenate(area)
+
+    def mean(gamma):
+        return float((_luma(_lift(seen, gamma)) * area).sum() / area.sum())
+
+    if mean(1.0) >= target * 0.98:
+        return 1.0
+    low, high = 1.0, MOST_LIFT
+    for _ in range(20):
+        mid = (low + high) / 2
+        low, high = (mid, high) if mean(mid) < target else (low, mid)
+    gamma = (low + high) / 2
+    for p in parts:
+        img = p.visual.material.baseColorTexture
+        b = np.array(img.convert("RGBA" if "A" in img.getbands() else "RGB"))
+        b[..., :3] = np.round(255 * np.clip(_lift(b[..., :3] / 255.0, gamma), 0, 1)).astype(np.uint8)
+        p.visual.material.baseColorTexture = Image.fromarray(b)
+    return gamma
+
+
 def stats(parts):
     parts = as_list(parts)
     return {"vertices": int(sum(len(p.vertices) for p in parts)), "faces": int(sum(len(p.faces) for p in parts)), "parts": len(parts)}
