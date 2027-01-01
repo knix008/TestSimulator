@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MyMeshMaker tutorial</title>
+<link rel="icon" href="images/icon.svg">
+<style>
+  * { scrollbar-color: var(--border) transparent; }
+  main a { color: var(--accent); }
+  :root {
+    --bg: #f6f4f2; --panel: #ffffff; --text: #221d1b; --dim: #5d5551; --muted: #8b817c;
+    --border: #e2ddd9; --accent: #c33a32; --accent-soft: #fbe9e7; --code: #f1eeeb;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #14100f; --panel: #1e1918; --text: #efe8e5; --dim: #b3a8a4; --muted: #857a76;
+      --border: #38302e; --accent: #e0574d; --accent-soft: #3a1f1c; --code: #282221;
+    }
+  }
+  /* Every size is in rem: the text-size buttons in the top bar change the root size. */
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; font-size: 16px; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font-family: 'Segoe UI', 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif;
+    font-size: 0.95rem; line-height: 1.7;
+  }
+  .layout { display: grid; grid-template-columns: 16rem minmax(0, 1fr); }
+  nav {
+    position: sticky; top: 0; height: 100vh; overflow: auto; padding: 1.2rem 1rem;
+    background: var(--panel); border-right: 1px solid var(--border);
+  }
+  nav ol { list-style: none; margin: 0; padding: 0; }
+  nav li a {
+    display: block; padding: 0.3rem 0.6rem; border-radius: 0.45rem; color: var(--dim); text-decoration: none; font-size: 0.85rem;
+  }
+  nav li a:hover { background: var(--accent-soft); color: var(--text); }
+  main { max-width: 64rem; padding: 2rem 2.75rem 5rem; }
+  header.hero {
+    display: flex; gap: 1.25rem; align-items: center; padding: 1.4rem 1.5rem; margin-bottom: 1.9rem;
+    background: var(--panel); border: 1px solid var(--border); border-radius: 1rem;
+  }
+  header.hero img { width: 4.5rem; height: 4.5rem; }
+  header.hero h1 { margin: 0; font-size: 1.75rem; }
+  header.hero p { margin: 0.25rem 0 0; color: var(--dim); }
+  h2 { margin: 2.9rem 0 0.6rem; padding-bottom: 0.4rem; border-bottom: 2px solid var(--accent); font-size: 1.4rem; }
+  h3 { margin: 1.6rem 0 0.4rem; font-size: 1.08rem; }
+  ul, ol.steps { padding-left: 1.4rem; }
+  li + li { margin-top: 0.2rem; }
+  figure { margin: 1.1rem 0 1.4rem; }
+  figure img {
+    display: block; max-width: 100%; height: auto; border-radius: 0.6rem;
+    border: 1px solid var(--border); box-shadow: 0 0.5rem 1.5rem rgba(0, 0, 0, 0.18);
+  }
+  figure.narrow img { max-width: 26rem; }
+  figure.strip img { box-shadow: none; }
+  figcaption { margin-top: 0.5rem; font-size: 0.82rem; color: var(--muted); text-align: center; }
+  kbd {
+    display: inline-block; padding: 0 0.4rem; border-radius: 0.3rem; border: 1px solid var(--border);
+    border-bottom-width: 2px; background: var(--code); font: 0.8rem/1.6 Consolas, monospace;
+  }
+  code { padding: 0.05rem 0.3rem; border-radius: 0.25rem; background: var(--code); font: 0.82rem Consolas, monospace; }
+  table { width: 100%; border-collapse: collapse; margin: 0.75rem 0 1.25rem; font-size: 0.88rem; }
+  th, td { text-align: left; padding: 0.45rem 0.65rem; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { background: var(--panel); }
+  .tip {
+    margin: 0.9rem 0; padding: 0.75rem 1rem; border-radius: 0.6rem; background: var(--accent-soft);
+    border-left: 4px solid var(--accent);
+  }
+  .grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; align-items: start; }
+  .grid4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.8rem; }
+  footer { margin-top: 3.75rem; color: var(--muted); font-size: 0.82rem; }
+  @media (max-width: 820px) {
+    .layout { grid-template-columns: 1fr; }
+    nav { position: static; height: auto; border-right: none; border-bottom: 1px solid var(--border); }
+    main { padding: 1.5rem 1.1rem 4rem; }
+    .grid2, .grid4 { grid-template-columns: 1fr; }
+  }
+</style>
+<script src="theme.js"></script>
+<script src="guide.js"></script>
+</head>
+<body>
+<div class="layout">
+  <nav>
+    <ol>
+      <li><a href="#ready">1. Getting ready</a></li>
+      <li><a href="#image">2. From one image</a></li>
+      <li><a href="#text">3. From a line of text</a></li>
+      <li><a href="#video">4. From a video</a></li>
+      <li><a href="#tools">5. Refining the mesh</a></li>
+      <li><a href="#motion">6. Making it walk</a></li>
+      <li><a href="#print">7. Printing it in 3D</a></li>
+    </ol>
+  </nav>
+
+  <main>
+    <header class="hero">
+      <img src="images/icon.svg" alt="">
+      <div>
+        <h1>MyMeshMaker tutorial</h1>
+        <p>Follow along with the examples. Each chapter takes about five minutes, and you can start with any of them.</p>
+      </div>
+    </header>
+
+    <h2 id="ready">1. Getting ready</h2>
+    <ol class="steps">
+      <li>Open the program. The first time, the engine installs itself; wait until the right end of the status bar says <b>Ready</b>.</li>
+      <li>Look at the <b>GPU memory</b> cell of the status bar: that much is free right now. Close games and video editors.</li>
+      <li>Models are downloaded once, when first used. Making from text and TRELLIS.2 take about 12 GB together, so the first time is slow.</li>
+    </ol>
+    <figure><img src="images/start.en.png" alt="The start screen"><figcaption>The start screen</figcaption></figure>
+    <h2 id="image">2. From one image</h2>
+    <ol class="steps">
+      <li>In <b>Examples</b> on the start screen choose <b>Start from the image</b> and click <b>Red fox</b>. The picture goes into the input panel on the left.</li>
+      <li>Pick a model in the toolbar: <b>TripoSR</b> for speed, <b>TRELLIS.2</b> for detail.</li>
+      <li>Press <b>Make 3D</b>. Every step, from background removal to the texture, shows over the 3D view.</li>
+      <li>Drag with the left button to turn it, use the wheel to zoom; <kbd>F</kbd> fits it to the view.</li>
+      <li>Save it as GLB with <kbd>Ctrl</kbd>+<kbd>S</kbd>.</li>
+    </ol>
+    <figure><img src="images/main.en.png" alt="The finished model"><figcaption>The finished model</figcaption></figure>
+    <h2 id="text">3. From a line of text</h2>
+    <ol class="steps">
+      <li>Choose <b>Text</b> at the top of the left panel.</li>
+      <li>Write <code>a small wooden robot in blue dungarees</code>.</li>
+      <li>Choose the style <b>Toy</b> and the pose <b>A-pose</b>, which is good for adding motions later.</li>
+      <li>Press <b>Picture only</b> to see it. Press again or change the words if you do not like it.</li>
+      <li>Click the picture you like to make it the input image, then press <b>Make 3D</b>.</li>
+    </ol>
+    <figure><img src="images/make-text.en.png" alt="From text"><figcaption>From text</figcaption></figure>
+    <h2 id="video">4. From a video</h2>
+    <ol class="steps">
+      <li>On the start screen choose <b>Start from the video</b> → <b>Teapot</b>.</li>
+      <li>Play the video in the left panel. The object stays still while the camera goes round it once; film your own the same way.</li>
+      <li>Leave the frames at 24 and press <b>Make 3D</b>.</li>
+      <li>Turn the result to see its back. Unlike a model made from one picture, the back is as it was filmed.</li>
+    </ol>
+    <figure><img src="images/make-video.en.png" alt="From a video"><figcaption>From a video</figcaption></figure>
+    <div class="tip">With a phone, put the object on something with a busy pattern, such as a newspaper. It helps a lot.</div>
+    <h2 id="tools">5. Refining the mesh</h2>
+    <ol class="steps">
+      <li>In the examples choose <b>See the finished 3D</b> and open <b>Red fox</b>.</li>
+      <li>On the right open the <b>Tools</b> tab → <b>Remesh</b>.</li>
+      <li>Press the target <b>3,000</b> and then <b>Apply</b>: a light model, good for games.</li>
+      <li>Turn on the wireframe in the toolbar to see the fewer faces.</li>
+      <li>The model you started from is still in the <b>Library</b> on the left; click it to go back.</li>
+    </ol>
+    <figure><img src="images/tools.en.png" alt="The Tools tab"><figcaption>The Tools tab</figcaption></figure>
+    <h2 id="motion">6. Making it walk</h2>
+    <ol class="steps">
+      <li>Open the finished <b>Astronaut</b> from the examples.</li>
+      <li>Choose <b>Tools</b> → <b>Rig and motion</b> and leave the skeleton at <b>Person (two legs)</b>.</li>
+      <li>Press <b>Find the joints</b>. If the points at the shoulders, elbows or knees are off, drag them.</li>
+      <li>Choose walking, running and waving, then press <b>Apply</b>.</li>
+      <li>Switch between the motions in the bar under the 3D view. Saved as GLB, the motions go with the model.</li>
+    </ol>
+    <figure><img src="images/rig.en.png" alt="A model with motions"><figcaption>A model with motions</figcaption></figure>
+    <h2 id="print">7. Printing it in 3D</h2>
+    <ol class="steps">
+      <li>Open the <b>Lion statue</b> example.</li>
+      <li><b>Tools</b> → <b>Print check</b> looks for holes and thin walls. If it finds some, apply <b>Print repair</b>.</li>
+      <li>Choose a shape under <b>Base</b> and apply it.</li>
+      <li>Press <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd>, set the height to 80 mm and save as 3MF.</li>
+      <li>Open the file in your slicer and print it.</li>
+    </ol>
+    <figure><img src="images/print3d.en.png" alt="Saving for 3D printing"><figcaption>Saving for 3D printing</figcaption></figure>
+
+    <p>The <a href="./UsersGuide.en.html">user's guide</a> has all the details. The <b>Tutorial</b> button on the start screen opens a guided tour inside the program.</p>
+    <footer>MyMeshMaker 2.0.0 — SHKWON(knix008@naver.com)</footer>
+  </main>
+</div>
+</body>
+</html>

@@ -1,0 +1,76 @@
+# ── Build output (all reproducible: cargo xtask …) ──────
+# the web build — cargo xtask web
+dist/
+# the web app as one zip — cargo xtask build web
+/*_web.zip
+# Rust build output — the app and the project tool
+src-tauri/target/
+xtask/target/
+# schemas tauri-build writes on every build
+src-tauri/gen/
+# what the tests leave — cargo xtask test
+test-results/
+# pictures of the examples and the TRELLIS.2 sources while they are made
+build/
+# NOTE: vendor/ (cargo xtask vendor) and src-tauri/icons/ (cargo xtask icons) are
+# made by the project tool but committed: a fresh clone builds without them being made.
+
+# ── Installers copied to the project root ───────────────
+*.exe
+*.dmg
+*.AppImage
+*.deb
+*.rpm
+*.snap
+*.blockmap
+
+# ── Secrets / machine-local ─────────────────────────────
+.env
+.env.*
+!.env.example
+*.local
+
+# ── Accidental user output in the project root ──────────
+# (fixtures under test/ stay tracked)
+/*.glb
+/*.obj
+/*.stl
+
+# Windows reserved device names. A stray `nul` (from `> nul` or similar)
+# cannot be opened by Git and makes `git add .` fail.
+/nul
+/NUL
+/con
+/CON
+/prn
+/PRN
+/aux
+/AUX
+/com[1-9]
+/COM[1-9]
+/lpt[1-9]
+/LPT[1-9]
+
+# Editor / patch leftovers
+*.orig
+*.rej
+*.bak
+*~
+
+# ── Local / editor / OS noise ───────────────────────────
+*.log
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# Python bytecode (engine/)
+__pycache__/
+*.pyc
+# The sample OBJ (the repository root ignores *.obj, meant for compiler output).
+!/samples/models/*.obj
+# The TRELLIS.2 program for Windows — cargo xtask trellis (over 200 MB).
+engine/runtimes/trellis-win/*.dll
+engine/runtimes/trellis-win/*.exe

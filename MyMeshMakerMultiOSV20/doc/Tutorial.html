@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MyMeshMaker 튜토리얼</title>
+<link rel="icon" href="images/icon.svg">
+<style>
+  * { scrollbar-color: var(--border) transparent; }
+  main a { color: var(--accent); }
+  :root {
+    --bg: #f6f4f2; --panel: #ffffff; --text: #221d1b; --dim: #5d5551; --muted: #8b817c;
+    --border: #e2ddd9; --accent: #c33a32; --accent-soft: #fbe9e7; --code: #f1eeeb;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #14100f; --panel: #1e1918; --text: #efe8e5; --dim: #b3a8a4; --muted: #857a76;
+      --border: #38302e; --accent: #e0574d; --accent-soft: #3a1f1c; --code: #282221;
+    }
+  }
+  /* Every size is in rem: the text-size buttons in the top bar change the root size. */
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; font-size: 16px; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font-family: 'Segoe UI', 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif;
+    font-size: 0.95rem; line-height: 1.7;
+  }
+  .layout { display: grid; grid-template-columns: 16rem minmax(0, 1fr); }
+  nav {
+    position: sticky; top: 0; height: 100vh; overflow: auto; padding: 1.2rem 1rem;
+    background: var(--panel); border-right: 1px solid var(--border);
+  }
+  nav ol { list-style: none; margin: 0; padding: 0; }
+  nav li a {
+    display: block; padding: 0.3rem 0.6rem; border-radius: 0.45rem; color: var(--dim); text-decoration: none; font-size: 0.85rem;
+  }
+  nav li a:hover { background: var(--accent-soft); color: var(--text); }
+  main { max-width: 64rem; padding: 2rem 2.75rem 5rem; }
+  header.hero {
+    display: flex; gap: 1.25rem; align-items: center; padding: 1.4rem 1.5rem; margin-bottom: 1.9rem;
+    background: var(--panel); border: 1px solid var(--border); border-radius: 1rem;
+  }
+  header.hero img { width: 4.5rem; height: 4.5rem; }
+  header.hero h1 { margin: 0; font-size: 1.75rem; }
+  header.hero p { margin: 0.25rem 0 0; color: var(--dim); }
+  h2 { margin: 2.9rem 0 0.6rem; padding-bottom: 0.4rem; border-bottom: 2px solid var(--accent); font-size: 1.4rem; }
+  h3 { margin: 1.6rem 0 0.4rem; font-size: 1.08rem; }
+  ul, ol.steps { padding-left: 1.4rem; }
+  li + li { margin-top: 0.2rem; }
+  figure { margin: 1.1rem 0 1.4rem; }
+  figure img {
+    display: block; max-width: 100%; height: auto; border-radius: 0.6rem;
+    border: 1px solid var(--border); box-shadow: 0 0.5rem 1.5rem rgba(0, 0, 0, 0.18);
+  }
+  figure.narrow img { max-width: 26rem; }
+  figure.strip img { box-shadow: none; }
+  figcaption { margin-top: 0.5rem; font-size: 0.82rem; color: var(--muted); text-align: center; }
+  kbd {
+    display: inline-block; padding: 0 0.4rem; border-radius: 0.3rem; border: 1px solid var(--border);
+    border-bottom-width: 2px; background: var(--code); font: 0.8rem/1.6 Consolas, monospace;
+  }
+  code { padding: 0.05rem 0.3rem; border-radius: 0.25rem; background: var(--code); font: 0.82rem Consolas, monospace; }
+  table { width: 100%; border-collapse: collapse; margin: 0.75rem 0 1.25rem; font-size: 0.88rem; }
+  th, td { text-align: left; padding: 0.45rem 0.65rem; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { background: var(--panel); }
+  .tip {
+    margin: 0.9rem 0; padding: 0.75rem 1rem; border-radius: 0.6rem; background: var(--accent-soft);
+    border-left: 4px solid var(--accent);
+  }
+  .grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; align-items: start; }
+  .grid4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.8rem; }
+  footer { margin-top: 3.75rem; color: var(--muted); font-size: 0.82rem; }
+  @media (max-width: 820px) {
+    .layout { grid-template-columns: 1fr; }
+    nav { position: static; height: auto; border-right: none; border-bottom: 1px solid var(--border); }
+    main { padding: 1.5rem 1.1rem 4rem; }
+    .grid2, .grid4 { grid-template-columns: 1fr; }
+  }
+</style>
+<script src="theme.js"></script>
+<script src="guide.js"></script>
+</head>
+<body>
+<div class="layout">
+  <nav>
+    <ol>
+      <li><a href="#ready">1. 준비</a></li>
+      <li><a href="#image">2. 이미지 한 장으로</a></li>
+      <li><a href="#text">3. 글 한 줄로</a></li>
+      <li><a href="#video">4. 동영상으로</a></li>
+      <li><a href="#tools">5. 메시 다듬기</a></li>
+      <li><a href="#motion">6. 걷게 하기</a></li>
+      <li><a href="#print">7. 3D 프린터로 뽑기</a></li>
+    </ol>
+  </nav>
+
+  <main>
+    <header class="hero">
+      <img src="images/icon.svg" alt="">
+      <div>
+        <h1>MyMeshMaker 튜토리얼</h1>
+        <p>예제로 하나씩 따라 해 봅니다. 장마다 5분쯤 걸리고, 어느 장부터 해도 됩니다.</p>
+      </div>
+    </header>
+
+    <h2 id="ready">1. 준비</h2>
+    <ol class="steps">
+      <li>프로그램을 엽니다. 처음이면 엔진이 스스로 설치됩니다. 상태 표시줄 오른쪽에 <b>준비됨</b>이 나올 때까지 기다립니다.</li>
+      <li>상태 표시줄의 <b>GPU 메모리</b> 칸을 봅니다. 여기 나온 만큼이 지금 비어 있는 메모리입니다. 게임이나 영상 편집기가 켜져 있으면 닫아 두세요.</li>
+      <li>모델은 처음 쓸 때 한 번 내려받습니다. 글로 만들기와 TRELLIS.2는 합쳐서 약 12 GB라 처음에는 시간이 걸립니다.</li>
+    </ol>
+    <figure><img src="images/start.png" alt="시작 화면"><figcaption>시작 화면</figcaption></figure>
+    <h2 id="image">2. 이미지 한 장으로</h2>
+    <ol class="steps">
+      <li>시작 화면 <b>예제</b>에서 <b>이미지로 시작</b>을 고르고 <b>붉은 여우</b>를 누릅니다. 그림이 왼쪽 입력 칸에 들어갑니다.</li>
+      <li>툴바의 모델 메뉴에서 모델을 고릅니다. 빠르게 보려면 <b>TripoSR</b>, 정교하게 만들려면 <b>TRELLIS.2</b>입니다.</li>
+      <li><b>3D로 만들기</b>를 누릅니다. 배경 제거부터 텍스처까지 진행이 3D 화면에 보입니다.</li>
+      <li>왼쪽 끌기로 돌려 보고, 휠로 확대해 봅니다. <kbd>F</kbd>를 누르면 화면에 맞춥니다.</li>
+      <li><kbd>Ctrl</kbd>+<kbd>S</kbd>로 GLB 파일로 저장합니다.</li>
+    </ol>
+    <figure><img src="images/main.png" alt="완성된 모델"><figcaption>완성된 모델</figcaption></figure>
+    <h2 id="text">3. 글 한 줄로</h2>
+    <ol class="steps">
+      <li>왼쪽 패널 위에서 <b>글</b>을 고릅니다.</li>
+      <li>칸에 <code>파란 멜빵바지를 입은 작은 나무 로봇</code>이라고 씁니다.</li>
+      <li>스타일은 <b>장난감</b>, 자세는 <b>A 자세</b>를 고릅니다. 나중에 동작을 넣기 좋은 자세입니다.</li>
+      <li><b>그림만 그리기</b>를 눌러 그림을 봅니다. 마음에 안 들면 다시 누르거나 글을 고칩니다.</li>
+      <li>마음에 드는 그림을 누르면 입력 이미지가 됩니다. <b>3D로 만들기</b>를 누릅니다.</li>
+    </ol>
+    <figure><img src="images/make-text.png" alt="글로 만들기"><figcaption>글로 만들기</figcaption></figure>
+    <h2 id="video">4. 동영상으로</h2>
+    <ol class="steps">
+      <li>시작 화면 예제에서 <b>동영상으로 시작</b> → <b>찻주전자</b>를 누릅니다.</li>
+      <li>왼쪽 패널에서 동영상을 재생해 봅니다. 물체는 그대로 있고 카메라가 한 바퀴 돕니다. 직접 찍을 때도 이렇게 찍습니다.</li>
+      <li>쓸 장면 수는 24로 두고 <b>3D로 만들기</b>를 누릅니다.</li>
+      <li>결과를 돌려 뒷면을 봅니다. 사진 한 장으로 만들 때와 달리 뒷면도 찍힌 모습대로입니다.</li>
+    </ol>
+    <figure><img src="images/make-video.png" alt="동영상으로 만들기"><figcaption>동영상으로 만들기</figcaption></figure>
+    <div class="tip">휴대폰으로 찍을 때는 신문지처럼 무늬가 많은 것 위에 물체를 놓으면 훨씬 잘 됩니다.</div>
+    <h2 id="tools">5. 메시 다듬기</h2>
+    <ol class="steps">
+      <li>시작 화면 예제의 <b>완성된 3D 보기</b>에서 <b>붉은 여우</b>를 엽니다.</li>
+      <li>오른쪽 <b>도구</b> 탭 → <b>리메시</b>를 고릅니다.</li>
+      <li>목표에서 <b>3,000</b>을 누르고 <b>적용</b>합니다. 게임에 쓰기 좋은 가벼운 모델이 됩니다.</li>
+      <li>툴바의 와이어프레임을 켜서 면이 줄어든 것을 확인합니다.</li>
+      <li>원래 모델은 왼쪽 <b>라이브러리</b>에 남아 있습니다. 누르면 돌아갑니다.</li>
+    </ol>
+    <figure><img src="images/tools.png" alt="도구 탭"><figcaption>도구 탭</figcaption></figure>
+    <h2 id="motion">6. 걷게 하기</h2>
+    <ol class="steps">
+      <li>예제의 <b>우주 비행사</b> 완성 모델을 엽니다.</li>
+      <li><b>도구</b> → <b>뼈대 · 동작</b>을 고르고 뼈대를 <b>사람 (두 발)</b>로 둡니다.</li>
+      <li><b>관절 자리 찾기</b>를 누릅니다. 어깨 · 팔꿈치 · 무릎의 점이 어긋났으면 끌어서 옮깁니다.</li>
+      <li>넣을 동작으로 걷기 · 달리기 · 손 흔들기를 고르고 <b>적용</b>합니다.</li>
+      <li>3D 화면 아래 동작 줄에서 동작을 바꿔 가며 봅니다. GLB로 저장하면 동작도 함께 저장됩니다.</li>
+    </ol>
+    <figure><img src="images/rig.png" alt="동작이 들어간 모델"><figcaption>동작이 들어간 모델</figcaption></figure>
+    <h2 id="print">7. 3D 프린터로 뽑기</h2>
+    <ol class="steps">
+      <li>예제의 <b>사자 석상</b>을 엽니다.</li>
+      <li><b>도구</b> → <b>프린트 검사</b>로 구멍과 얇은 벽을 확인합니다. 문제가 있으면 <b>프린트 수리</b>를 적용합니다.</li>
+      <li><b>받침대</b>에서 모양을 고르고 적용합니다.</li>
+      <li><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd>를 누르고 높이를 80 mm로 정해 3MF로 저장합니다.</li>
+      <li>저장한 파일을 슬라이서에서 열어 출력합니다.</li>
+    </ol>
+    <figure><img src="images/print3d.png" alt="3D 프린트용 저장"><figcaption>3D 프린트용 저장</figcaption></figure>
+
+    <p>더 자세한 설명은 <a href="./UsersGuide.html">사용 설명서</a>에 있습니다. 프로그램 안에서 화면을 짚어 주는 튜토리얼은 시작 화면의 <b>튜토리얼</b> 단추로 엽니다.</p>
+    <footer>MyMeshMaker 2.0.0 — SHKWON(knix008@naver.com)</footer>
+  </main>
+</div>
+</body>
+</html>

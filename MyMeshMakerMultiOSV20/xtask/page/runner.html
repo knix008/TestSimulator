@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>MyMeshMaker · xtask</title>
+    <!--
+      The page `cargo xtask` opens in a headless browser for its JavaScript jobs: the tests, the
+      examples and the guide's pictures. runner.html?job=<name>&… — see runner.js. Names such as
+      "node:fs" are xtask's own versions (xtask/page/node/), which reach this computer through the
+      xtask server. No Node.js is involved.
+    -->
+  </head>
+  <body>
+    <script type="module">
+      const done = (error) => {
+        const request = new XMLHttpRequest();
+        request.open('POST', '/__host/event', false);
+        request.send(JSON.stringify({ type: 'done', error }));
+      };
+      try {
+        await import('/__xtask/node/process.js');
+        const { main } = await import('/__xtask/runner.js');
+        await main(new URLSearchParams(location.search));
+      } catch (error) {
+        const text = String(error?.stack ?? error);
+        if (window.parent !== window) window.parent.postMessage({ kind: 'file-done', error: text }, '*');
+        else done(text);
+      }
+    </script>
+  </body>
+</html>

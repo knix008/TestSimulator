@@ -1,0 +1,875 @@
+{
+  "results": [
+    {
+      "file": "results/fox.glb",
+      "ko": "붉은 여우",
+      "en": "Red fox",
+      "image": "images/fox.webp",
+      "format": "glb",
+      "rig": "quadruped",
+      "thumb": "thumbs/fox-3d.webp"
+    },
+    {
+      "file": "results/astronaut.glb",
+      "ko": "우주 비행사",
+      "en": "Astronaut",
+      "image": "images/astronaut.webp",
+      "format": "glb",
+      "rig": "biped",
+      "thumb": "thumbs/astronaut-3d.webp"
+    },
+    {
+      "file": "results/knight.glb",
+      "ko": "꼬마 기사",
+      "en": "Little knight",
+      "image": "images/knight.webp",
+      "format": "glb",
+      "rig": "biped",
+      "thumb": "thumbs/knight-3d.webp"
+    },
+    {
+      "file": "results/robot-gardener.glb",
+      "ko": "정원사 로봇",
+      "en": "Gardener robot",
+      "image": "images/robot-gardener.webp",
+      "format": "glb",
+      "rig": "biped",
+      "thumb": "thumbs/robot-gardener-3d.webp"
+    },
+    {
+      "file": "results/corgi.glb",
+      "ko": "웰시 코기",
+      "en": "Corgi",
+      "image": "images/corgi.webp",
+      "format": "glb",
+      "rig": "quadruped",
+      "thumb": "thumbs/corgi-3d.webp"
+    },
+    {
+      "file": "results/dragon.glb",
+      "ko": "아기 용",
+      "en": "Baby dragon",
+      "image": "images/dragon.webp",
+      "format": "glb",
+      "thumb": "thumbs/dragon-3d.webp"
+    },
+    {
+      "file": "results/owl.glb",
+      "ko": "나무 부엉이",
+      "en": "Wooden owl",
+      "image": "images/owl.webp",
+      "format": "glb",
+      "thumb": "thumbs/owl-3d.webp"
+    },
+    {
+      "file": "results/whale.glb",
+      "ko": "구름 고래",
+      "en": "Cloud whale",
+      "image": "images/whale.webp",
+      "format": "glb",
+      "thumb": "thumbs/whale-3d.webp"
+    },
+    {
+      "file": "results/turtle.glb",
+      "ko": "보석 거북이",
+      "en": "Crystal turtle",
+      "image": "images/turtle.webp",
+      "format": "glb",
+      "thumb": "thumbs/turtle-3d.webp"
+    },
+    {
+      "file": "results/octopus.glb",
+      "ko": "문어 요리사",
+      "en": "Octopus chef",
+      "image": "images/octopus.webp",
+      "format": "glb",
+      "thumb": "thumbs/octopus-3d.webp"
+    },
+    {
+      "file": "results/scooter.glb",
+      "ko": "민트색 스쿠터",
+      "en": "Mint scooter",
+      "image": "images/scooter.webp",
+      "format": "glb",
+      "thumb": "thumbs/scooter-3d.webp"
+    },
+    {
+      "file": "results/campervan.glb",
+      "ko": "캠핑 밴",
+      "en": "Camper van",
+      "image": "images/campervan.webp",
+      "format": "glb",
+      "thumb": "thumbs/campervan-3d.webp"
+    },
+    {
+      "file": "results/steam-train.glb",
+      "ko": "증기 기관차",
+      "en": "Steam engine",
+      "image": "images/steam-train.webp",
+      "format": "glb",
+      "thumb": "thumbs/steam-train-3d.webp"
+    },
+    {
+      "file": "results/biplane.glb",
+      "ko": "복엽기",
+      "en": "Biplane",
+      "image": "images/biplane.webp",
+      "format": "glb",
+      "thumb": "thumbs/biplane-3d.webp"
+    },
+    {
+      "file": "results/submarine.glb",
+      "ko": "잠수함",
+      "en": "Submarine",
+      "image": "images/submarine.webp",
+      "format": "glb",
+      "thumb": "thumbs/submarine-3d.webp"
+    },
+    {
+      "file": "results/rover.glb",
+      "ko": "탐사차",
+      "en": "Planet rover",
+      "image": "images/rover.webp",
+      "format": "glb",
+      "thumb": "thumbs/rover-3d.webp"
+    },
+    {
+      "file": "results/airship.glb",
+      "ko": "비행선",
+      "en": "Airship",
+      "image": "images/airship.webp",
+      "format": "glb",
+      "thumb": "thumbs/airship-3d.webp"
+    },
+    {
+      "file": "results/sailboat.glb",
+      "ko": "돛단배",
+      "en": "Sailing boat",
+      "image": "images/sailboat.webp",
+      "format": "glb",
+      "thumb": "thumbs/sailboat-3d.webp"
+    },
+    {
+      "file": "results/cottage.glb",
+      "ko": "버섯 집",
+      "en": "Mushroom house",
+      "image": "images/cottage.webp",
+      "format": "glb",
+      "thumb": "thumbs/cottage-3d.webp"
+    },
+    {
+      "file": "results/lighthouse.glb",
+      "ko": "등대",
+      "en": "Lighthouse",
+      "image": "images/lighthouse.webp",
+      "format": "glb",
+      "thumb": "thumbs/lighthouse-3d.webp"
+    },
+    {
+      "file": "results/pagoda.glb",
+      "ko": "돌탑",
+      "en": "Stone pagoda",
+      "image": "images/pagoda.webp",
+      "format": "glb",
+      "thumb": "thumbs/pagoda-3d.webp"
+    },
+    {
+      "file": "results/castle.glb",
+      "ko": "작은 성",
+      "en": "Tiny castle",
+      "image": "images/castle.webp",
+      "format": "glb",
+      "thumb": "thumbs/castle-3d.webp"
+    },
+    {
+      "file": "results/bakery.glb",
+      "ko": "동네 빵집",
+      "en": "Bakery",
+      "image": "images/bakery.webp",
+      "format": "glb",
+      "thumb": "thumbs/bakery-3d.webp"
+    },
+    {
+      "file": "results/bonsai.glb",
+      "ko": "분재",
+      "en": "Bonsai",
+      "image": "images/bonsai.webp",
+      "format": "glb",
+      "thumb": "thumbs/bonsai-3d.webp"
+    },
+    {
+      "file": "results/cactus.glb",
+      "ko": "꽃 핀 선인장",
+      "en": "Cactus in bloom",
+      "image": "images/cactus.webp",
+      "format": "glb",
+      "thumb": "thumbs/cactus-3d.webp"
+    },
+    {
+      "file": "results/treasure-chest.glb",
+      "ko": "보물 상자",
+      "en": "Treasure chest",
+      "image": "images/treasure-chest.webp",
+      "format": "glb",
+      "thumb": "thumbs/treasure-chest-3d.webp"
+    },
+    {
+      "file": "results/potion.glb",
+      "ko": "마법 물약",
+      "en": "Magic potion",
+      "image": "images/potion.webp",
+      "format": "glb",
+      "thumb": "thumbs/potion-3d.webp"
+    },
+    {
+      "file": "results/magic-sword.glb",
+      "ko": "마법 검",
+      "en": "Magic sword",
+      "image": "images/magic-sword.webp",
+      "format": "glb",
+      "thumb": "thumbs/magic-sword-3d.webp"
+    },
+    {
+      "file": "results/lantern.glb",
+      "ko": "청동 등불",
+      "en": "Bronze lantern",
+      "image": "images/lantern.webp",
+      "format": "glb",
+      "thumb": "thumbs/lantern-3d.webp"
+    },
+    {
+      "file": "results/armchair.glb",
+      "ko": "안락의자",
+      "en": "Armchair",
+      "image": "images/armchair.webp",
+      "format": "glb",
+      "thumb": "thumbs/armchair-3d.webp"
+    },
+    {
+      "file": "results/typewriter.glb",
+      "ko": "타자기",
+      "en": "Typewriter",
+      "image": "images/typewriter.webp",
+      "format": "glb",
+      "thumb": "thumbs/typewriter-3d.webp"
+    },
+    {
+      "file": "results/radio.glb",
+      "ko": "복고풍 라디오",
+      "en": "Retro radio",
+      "image": "images/radio.webp",
+      "format": "glb",
+      "thumb": "thumbs/radio-3d.webp"
+    },
+    {
+      "file": "results/camera.glb",
+      "ko": "필름 카메라",
+      "en": "Film camera",
+      "image": "images/camera.webp",
+      "format": "glb",
+      "thumb": "thumbs/camera-3d.webp"
+    },
+    {
+      "file": "results/teapot.glb",
+      "ko": "찻주전자",
+      "en": "Teapot",
+      "image": "images/teapot.webp",
+      "format": "glb",
+      "thumb": "thumbs/teapot-3d.webp"
+    },
+    {
+      "file": "results/burger.glb",
+      "ko": "햄버거",
+      "en": "Burger",
+      "image": "images/burger.webp",
+      "format": "glb",
+      "thumb": "thumbs/burger-3d.webp"
+    },
+    {
+      "file": "results/cake.glb",
+      "ko": "딸기 케이크",
+      "en": "Strawberry cake",
+      "image": "images/cake.webp",
+      "format": "glb",
+      "thumb": "thumbs/cake-3d.webp"
+    },
+    {
+      "file": "results/sneaker.glb",
+      "ko": "운동화",
+      "en": "Sneaker",
+      "image": "images/sneaker.webp",
+      "format": "glb",
+      "thumb": "thumbs/sneaker-3d.webp"
+    },
+    {
+      "file": "results/backpack.glb",
+      "ko": "등산 가방",
+      "en": "Hiking backpack",
+      "image": "images/backpack.webp",
+      "format": "glb",
+      "thumb": "thumbs/backpack-3d.webp"
+    },
+    {
+      "file": "results/voxel-tree.glb",
+      "ko": "복셀 벚나무",
+      "en": "Voxel cherry tree",
+      "image": "images/voxel-tree.webp",
+      "format": "glb",
+      "thumb": "thumbs/voxel-tree-3d.webp"
+    },
+    {
+      "file": "results/lion-statue.glb",
+      "ko": "사자 석상",
+      "en": "Lion statue",
+      "image": "images/lion-statue.webp",
+      "format": "glb",
+      "thumb": "thumbs/lion-statue-3d.webp"
+    }
+  ],
+  "images": [
+    {
+      "file": "images/fox.webp",
+      "ko": "붉은 여우",
+      "en": "Red fox",
+      "prompt": {
+        "ko": "두꺼운 꼬리를 가진 작은 붉은 여우가 서 있다",
+        "en": "a small red fox standing on four legs, thick fluffy tail, side three-quarter view"
+      },
+      "style": "none",
+      "thumb": "thumbs/fox.webp"
+    },
+    {
+      "file": "images/astronaut.webp",
+      "ko": "우주 비행사",
+      "en": "Astronaut",
+      "prompt": {
+        "ko": "주황색 줄무늬 우주복을 입은 우주 비행사",
+        "en": "a friendly astronaut in a white space suit with orange stripes, round helmet with golden visor"
+      },
+      "style": "cartoon",
+      "pose": "a-pose",
+      "thumb": "thumbs/astronaut.webp"
+    },
+    {
+      "file": "images/knight.webp",
+      "ko": "꼬마 기사",
+      "en": "Little knight",
+      "prompt": {
+        "ko": "은색 갑옷과 빨간 깃털 장식 투구를 쓴 꼬마 기사",
+        "en": "a chubby little knight in silver armour, helmet with a red feather, blue tabard"
+      },
+      "style": "toy",
+      "pose": "a-pose",
+      "thumb": "thumbs/knight.webp"
+    },
+    {
+      "file": "images/robot-gardener.webp",
+      "ko": "정원사 로봇",
+      "en": "Gardener robot",
+      "prompt": {
+        "ko": "초록색 앞치마를 두른 둥근 몸통의 정원사 로봇",
+        "en": "a round-bodied gardener robot with a green apron, copper joints, one small plant growing from its head"
+      },
+      "style": "none",
+      "pose": "a-pose",
+      "thumb": "thumbs/robot-gardener.webp"
+    },
+    {
+      "file": "images/corgi.webp",
+      "ko": "웰시 코기",
+      "en": "Corgi",
+      "prompt": {
+        "ko": "파란 스카프를 두른 웰시 코기가 서 있다",
+        "en": "a corgi dog standing on four legs with a blue scarf, side three-quarter view"
+      },
+      "style": "cartoon",
+      "thumb": "thumbs/corgi.webp"
+    },
+    {
+      "file": "images/dragon.webp",
+      "ko": "아기 용",
+      "en": "Baby dragon",
+      "prompt": {
+        "ko": "작은 날개를 가진 에메랄드색 아기 용이 앉아 있다",
+        "en": "an emerald green baby dragon sitting, small wings, cream belly, curious eyes"
+      },
+      "style": "toy",
+      "thumb": "thumbs/dragon.webp"
+    },
+    {
+      "file": "images/owl.webp",
+      "ko": "나무 부엉이",
+      "en": "Wooden owl",
+      "prompt": {
+        "ko": "나무로 깎은 부엉이",
+        "en": "an owl figurine with big round eyes"
+      },
+      "style": "wood",
+      "thumb": "thumbs/owl.webp"
+    },
+    {
+      "file": "images/whale.webp",
+      "ko": "구름 고래",
+      "en": "Cloud whale",
+      "prompt": {
+        "ko": "등에 작은 섬이 있는 파란 고래",
+        "en": "a chubby blue whale with a tiny green island and a lighthouse on its back"
+      },
+      "style": "clay",
+      "thumb": "thumbs/whale.webp"
+    },
+    {
+      "file": "images/turtle.webp",
+      "ko": "보석 거북이",
+      "en": "Crystal turtle",
+      "prompt": {
+        "ko": "등껍질에 자수정이 자라는 거북이",
+        "en": "a tortoise whose shell is covered with purple amethyst crystals"
+      },
+      "style": "none",
+      "thumb": "thumbs/turtle.webp"
+    },
+    {
+      "file": "images/octopus.webp",
+      "ko": "문어 요리사",
+      "en": "Octopus chef",
+      "prompt": {
+        "ko": "요리사 모자를 쓴 주황색 문어",
+        "en": "an orange octopus wearing a white chef hat, holding a wooden spoon"
+      },
+      "style": "cartoon",
+      "thumb": "thumbs/octopus.webp"
+    },
+    {
+      "file": "images/scooter.webp",
+      "ko": "민트색 스쿠터",
+      "en": "Mint scooter",
+      "prompt": {
+        "ko": "갈색 가죽 안장의 민트색 복고풍 스쿠터",
+        "en": "a retro mint green motor scooter with a brown leather seat and chrome details"
+      },
+      "style": "realistic",
+      "thumb": "thumbs/scooter.webp"
+    },
+    {
+      "file": "images/campervan.webp",
+      "ko": "캠핑 밴",
+      "en": "Camper van",
+      "prompt": {
+        "ko": "지붕에 짐을 실은 노란 캠핑 밴",
+        "en": "a yellow and white vintage camper van with luggage on the roof rack, smooth plain front panel without any emblem or lettering"
+      },
+      "style": "toy",
+      "thumb": "thumbs/campervan.webp"
+    },
+    {
+      "file": "images/steam-train.webp",
+      "ko": "증기 기관차",
+      "en": "Steam engine",
+      "prompt": {
+        "ko": "빨간 바퀴가 달린 검은 증기 기관차",
+        "en": "a black steam locomotive with red wheels and brass pipes"
+      },
+      "style": "realistic",
+      "thumb": "thumbs/steam-train.webp"
+    },
+    {
+      "file": "images/biplane.webp",
+      "ko": "복엽기",
+      "en": "Biplane",
+      "prompt": {
+        "ko": "빨간 복엽 비행기",
+        "en": "a red biplane with cream wings and a wooden propeller"
+      },
+      "style": "toy",
+      "thumb": "thumbs/biplane.webp"
+    },
+    {
+      "file": "images/submarine.webp",
+      "ko": "잠수함",
+      "en": "Submarine",
+      "prompt": {
+        "ko": "둥근 창이 달린 노란 잠수함",
+        "en": "a small rounded yellow submarine with portholes, brass propeller and periscope"
+      },
+      "style": "cartoon",
+      "thumb": "thumbs/submarine.webp"
+    },
+    {
+      "file": "images/rover.webp",
+      "ko": "탐사차",
+      "en": "Planet rover",
+      "prompt": {
+        "ko": "바퀴 여섯 개짜리 행성 탐사차",
+        "en": "a six-wheeled planetary rover with solar panels and a camera mast, gold foil body"
+      },
+      "style": "realistic",
+      "thumb": "thumbs/rover.webp"
+    },
+    {
+      "file": "images/airship.webp",
+      "ko": "비행선",
+      "en": "Airship",
+      "prompt": {
+        "ko": "나무 선체가 매달린 비행선",
+        "en": "a fantasy airship with a striped balloon and a small wooden ship hull hanging below"
+      },
+      "style": "none",
+      "thumb": "thumbs/airship.webp"
+    },
+    {
+      "file": "images/sailboat.webp",
+      "ko": "돛단배",
+      "en": "Sailing boat",
+      "prompt": {
+        "ko": "흰 돛을 단 나무 배 모형",
+        "en": "a model sailing boat with two white cloth sails on a wooden stand"
+      },
+      "style": "wood",
+      "thumb": "thumbs/sailboat.webp"
+    },
+    {
+      "file": "images/cottage.webp",
+      "ko": "버섯 집",
+      "en": "Mushroom house",
+      "prompt": {
+        "ko": "빨간 지붕의 버섯 집",
+        "en": "a cosy mushroom house with a red spotted cap roof, round wooden door and small windows"
+      },
+      "style": "none",
+      "thumb": "thumbs/cottage.webp"
+    },
+    {
+      "file": "images/lighthouse.webp",
+      "ko": "등대",
+      "en": "Lighthouse",
+      "prompt": {
+        "ko": "바위 위에 선 빨간 줄무늬 등대",
+        "en": "a red and white striped lighthouse on a small rocky island"
+      },
+      "style": "low-poly",
+      "thumb": "thumbs/lighthouse.webp"
+    },
+    {
+      "file": "images/pagoda.webp",
+      "ko": "돌탑",
+      "en": "Stone pagoda",
+      "prompt": {
+        "ko": "삼층 돌탑",
+        "en": "a three-storey Korean stone pagoda of grey granite, weathered"
+      },
+      "style": "sculpture",
+      "thumb": "thumbs/pagoda.webp"
+    },
+    {
+      "file": "images/castle.webp",
+      "ko": "작은 성",
+      "en": "Tiny castle",
+      "prompt": {
+        "ko": "파란 지붕의 작은 성",
+        "en": "a tiny castle with four round towers, blue cone roofs and a drawbridge"
+      },
+      "style": "low-poly",
+      "thumb": "thumbs/castle.webp"
+    },
+    {
+      "file": "images/bakery.webp",
+      "ko": "동네 빵집",
+      "en": "Bakery",
+      "prompt": {
+        "ko": "줄무늬 차양이 있는 빵집",
+        "en": "a small corner bakery building with a striped awning and bread in the window"
+      },
+      "style": "clay",
+      "thumb": "thumbs/bakery.webp"
+    },
+    {
+      "file": "images/bonsai.webp",
+      "ko": "분재",
+      "en": "Bonsai",
+      "prompt": {
+        "ko": "파란 화분에 심은 소나무 분재",
+        "en": "a pine bonsai tree in a blue glazed ceramic pot"
+      },
+      "style": "realistic",
+      "thumb": "thumbs/bonsai.webp"
+    },
+    {
+      "file": "images/cactus.webp",
+      "ko": "꽃 핀 선인장",
+      "en": "Cactus in bloom",
+      "prompt": {
+        "ko": "분홍 꽃이 핀 화분 선인장",
+        "en": "a round cactus with pink flowers in a terracotta pot"
+      },
+      "style": "clay",
+      "thumb": "thumbs/cactus.webp"
+    },
+    {
+      "file": "images/treasure-chest.webp",
+      "ko": "보물 상자",
+      "en": "Treasure chest",
+      "prompt": {
+        "ko": "금화가 가득한 열린 보물 상자",
+        "en": "an open wooden treasure chest with iron bands, full of gold coins and gems"
+      },
+      "style": "none",
+      "thumb": "thumbs/treasure-chest.webp"
+    },
+    {
+      "file": "images/potion.webp",
+      "ko": "마법 물약",
+      "en": "Magic potion",
+      "prompt": {
+        "ko": "코르크 마개가 달린 보라색 물약 병",
+        "en": "a round potion bottle of opaque purple glass with a cork, rope around the neck and a paper label"
+      },
+      "style": "cartoon",
+      "thumb": "thumbs/potion.webp"
+    },
+    {
+      "file": "images/magic-sword.webp",
+      "ko": "마법 검",
+      "en": "Magic sword",
+      "prompt": {
+        "ko": "받침돌에 꽂힌 푸른 날의 검",
+        "en": "a fantasy sword with a blue blade and golden guard stuck upright in a mossy stone"
+      },
+      "style": "none",
+      "thumb": "thumbs/magic-sword.webp"
+    },
+    {
+      "file": "images/lantern.webp",
+      "ko": "청동 등불",
+      "en": "Bronze lantern",
+      "prompt": {
+        "ko": "낡은 청동 등불",
+        "en": "an old bronze oil lantern with frosted glass panels and a ring handle"
+      },
+      "style": "metal",
+      "thumb": "thumbs/lantern.webp"
+    },
+    {
+      "file": "images/armchair.webp",
+      "ko": "안락의자",
+      "en": "Armchair",
+      "prompt": {
+        "ko": "단추 장식이 있는 초록 벨벳 안락의자",
+        "en": "a tufted green velvet armchair with short wooden legs"
+      },
+      "style": "realistic",
+      "thumb": "thumbs/armchair.webp"
+    },
+    {
+      "file": "images/typewriter.webp",
+      "ko": "타자기",
+      "en": "Typewriter",
+      "prompt": {
+        "ko": "둥근 자판의 청록색 타자기",
+        "en": "a teal vintage typewriter with round keys and a sheet of blank paper"
+      },
+      "style": "realistic",
+      "thumb": "thumbs/typewriter.webp"
+    },
+    {
+      "file": "images/radio.webp",
+      "ko": "복고풍 라디오",
+      "en": "Retro radio",
+      "prompt": {
+        "ko": "나무 몸체의 복고풍 라디오",
+        "en": "a retro table radio with a wooden body, cloth speaker grille and two brass knobs"
+      },
+      "style": "realistic",
+      "thumb": "thumbs/radio.webp"
+    },
+    {
+      "file": "images/camera.webp",
+      "ko": "필름 카메라",
+      "en": "Film camera",
+      "prompt": {
+        "ko": "갈색 가죽을 두른 필름 카메라",
+        "en": "an old film camera with silver metal body and brown leather wrap, no logos"
+      },
+      "style": "realistic",
+      "thumb": "thumbs/camera.webp"
+    },
+    {
+      "file": "images/teapot.webp",
+      "ko": "찻주전자",
+      "en": "Teapot",
+      "prompt": {
+        "ko": "파란 꽃무늬 도자기 찻주전자",
+        "en": "a white porcelain teapot with blue flower patterns and a gold rim"
+      },
+      "style": "none",
+      "thumb": "thumbs/teapot.webp"
+    },
+    {
+      "file": "images/burger.webp",
+      "ko": "햄버거",
+      "en": "Burger",
+      "prompt": {
+        "ko": "치즈가 녹아내리는 햄버거",
+        "en": "a tall cheeseburger with lettuce, tomato and melting cheese, sesame bun"
+      },
+      "style": "realistic",
+      "thumb": "thumbs/burger.webp"
+    },
+    {
+      "file": "images/cake.webp",
+      "ko": "딸기 케이크",
+      "en": "Strawberry cake",
+      "prompt": {
+        "ko": "딸기를 올린 케이크",
+        "en": "a round cream cake with strawberries on top and pink icing dripping"
+      },
+      "style": "clay",
+      "thumb": "thumbs/cake.webp"
+    },
+    {
+      "file": "images/sneaker.webp",
+      "ko": "운동화",
+      "en": "Sneaker",
+      "prompt": {
+        "ko": "주황색과 파란색 운동화 한 짝",
+        "en": "one high-top sneaker in orange and navy blue with a white sole, no logos"
+      },
+      "style": "realistic",
+      "thumb": "thumbs/sneaker.webp"
+    },
+    {
+      "file": "images/backpack.webp",
+      "ko": "등산 가방",
+      "en": "Hiking backpack",
+      "prompt": {
+        "ko": "침낭을 매단 등산 가방",
+        "en": "a mustard yellow hiking backpack with leather straps and a rolled sleeping mat on top"
+      },
+      "style": "realistic",
+      "thumb": "thumbs/backpack.webp"
+    },
+    {
+      "file": "images/voxel-tree.webp",
+      "ko": "복셀 벚나무",
+      "en": "Voxel cherry tree",
+      "prompt": {
+        "ko": "벚꽃이 핀 나무",
+        "en": "a cherry blossom tree on a small square of grass"
+      },
+      "style": "voxel",
+      "thumb": "thumbs/voxel-tree.webp"
+    },
+    {
+      "file": "images/lion-statue.webp",
+      "ko": "사자 석상",
+      "en": "Lion statue",
+      "prompt": {
+        "ko": "받침대에 앉은 사자 석상",
+        "en": "a seated lion statue on a square plinth"
+      },
+      "style": "sculpture",
+      "thumb": "thumbs/lion-statue.webp"
+    },
+    {
+      "file": "images/robot.png",
+      "ko": "로봇",
+      "en": "Robot",
+      "thumb": "thumbs/robot.webp"
+    },
+    {
+      "file": "images/mug.png",
+      "ko": "머그컵",
+      "en": "Mug",
+      "thumb": "thumbs/mug.webp"
+    },
+    {
+      "file": "images/pawn.png",
+      "ko": "체스 폰",
+      "en": "Chess pawn",
+      "thumb": "thumbs/pawn.webp"
+    },
+    {
+      "file": "images/tree.png",
+      "ko": "나무",
+      "en": "Tree",
+      "thumb": "thumbs/tree.webp"
+    },
+    {
+      "file": "images/toy-car.png",
+      "ko": "장난감 자동차",
+      "en": "Toy car",
+      "thumb": "thumbs/toy-car.webp"
+    }
+  ],
+  "videos": [
+    {
+      "file": "videos/teapot.mp4",
+      "ko": "찻주전자",
+      "en": "Teapot",
+      "image": "images/teapot.webp",
+      "thumb": "thumbs/teapot-3d.webp"
+    },
+    {
+      "file": "videos/burger.mp4",
+      "ko": "햄버거",
+      "en": "Burger",
+      "image": "images/burger.webp",
+      "thumb": "thumbs/burger-3d.webp"
+    },
+    {
+      "file": "videos/sneaker.mp4",
+      "ko": "운동화",
+      "en": "Sneaker",
+      "image": "images/sneaker.webp",
+      "thumb": "thumbs/sneaker-3d.webp"
+    },
+    {
+      "file": "videos/backpack.mp4",
+      "ko": "등산 가방",
+      "en": "Hiking backpack",
+      "image": "images/backpack.webp",
+      "thumb": "thumbs/backpack-3d.webp"
+    }
+  ],
+  "models": [
+    {
+      "file": "models/robot.glb",
+      "ko": "로봇",
+      "en": "Robot",
+      "format": "glb"
+    },
+    {
+      "file": "models/shapes.gltf",
+      "ko": "도형 모음",
+      "en": "Shapes",
+      "format": "gltf"
+    },
+    {
+      "file": "models/mug.obj",
+      "ko": "머그컵",
+      "en": "Mug",
+      "format": "obj",
+      "files": [
+        "models/mug.mtl"
+      ]
+    },
+    {
+      "file": "models/pawn.stl",
+      "ko": "체스 폰",
+      "en": "Chess pawn",
+      "format": "stl"
+    },
+    {
+      "file": "models/tree.ply",
+      "ko": "나무",
+      "en": "Tree",
+      "format": "ply"
+    },
+    {
+      "file": "models/toy-car.usdz",
+      "ko": "장난감 자동차",
+      "en": "Toy car",
+      "format": "usdz"
+    }
+  ]
+}

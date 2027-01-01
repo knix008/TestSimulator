@@ -1,0 +1,15 @@
+[package]
+name = "mymeshmaker-launcher"
+version = "2.0.0"
+description = "Prepares and starts MyMeshMaker's local engine, for the desktop app and the web version"
+authors = ["SHKWON <knix008@naver.com>"]
+license = "MIT"
+edition = "2021"
+
+[dependencies]
+# Downloading uv.
+ureq = "2.12"
+# Unpacking it: a zip on Windows, a .tar.gz elsewhere.
+zip = { version = "2", default-features = false, features = ["deflate"] }
+flate2 = "1"
+tar = "0.4"

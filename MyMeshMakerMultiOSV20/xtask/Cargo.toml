@@ -1,0 +1,35 @@
+[package]
+name = "xtask"
+version = "0.0.0"
+description = "MyMeshMaker's project tool (cargo xtask …)"
+edition = "2021"
+rust-version = "1.96"
+publish = false
+
+[workspace]
+
+[dependencies]
+anyhow = "1"
+base64 = "0.22"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+# The page's JSX and module names, made into what a browser loads (modules.rs).
+# 0.152 is the newest that builds with Rust 1.96.
+oxc = { version = "=0.152.0", features = ["semantic", "transformer", "codegen"] }
+# The engine, started for the web version as the desktop app starts it.
+mymeshmaker-launcher = { path = "../src-tauri/launcher" }
+# Downloads with their checksums: the page's libraries (vendor.rs), the engine's catalogue and the
+# TRELLIS.2 program's compiler (catalog.rs, trellis.rs).
+ureq = { version = "2.12", features = ["json"] }
+sha2 = "0.10"
+flate2 = "1"
+tar = "0.4"
+# The web app as a zip, and NVIDIA's compiler packages.
+zip = { version = "2", default-features = false, features = ["deflate"] }
+# The icons: assets/*.svg rendered to PNG.
+resvg = { version = "0.45", default-features = false, features = ["text", "system-fonts", "memmap-fonts", "raster-images"] }
+png = "0.17"
+
+[profile.release]
+opt-level = 1
+debug = false

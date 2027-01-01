@@ -1,0 +1,65 @@
+/* ── Coloured icons and buttons ───────────────────────────
+   Every icon has a tone (Icons.jsx). The tone is mixed with the theme's text
+   colour: lighter on dark themes, darker on light ones, readable on both.
+   Closed shapes are filled with a wash of the same colour. */
+:root {
+  --c-blue: #2f8cff; --c-violet: #9a5cff; --c-amber: #eda200; --c-green: #1fae5b;
+  --c-red: #f0443e; --c-pink: #ec4899; --c-teal: #0fb5ae; --c-orange: #f97316;
+}
+.ico { --ico: color-mix(in srgb, var(--ico-base) 78%, var(--text)); flex: none; color: var(--ico) !important; }
+.ico.t-blue { --ico-base: var(--c-blue); }
+.ico.t-violet { --ico-base: var(--c-violet); }
+.ico.t-amber { --ico-base: var(--c-amber); }
+.ico.t-green { --ico-base: var(--c-green); }
+.ico.t-red { --ico-base: var(--c-red); }
+.ico.t-pink { --ico-base: var(--c-pink); }
+.ico.t-teal { --ico-base: var(--c-teal); }
+.ico.t-orange { --ico-base: var(--c-orange); }
+.ico :is(rect, circle, ellipse, path[d$='z']):not([fill]) { fill: color-mix(in srgb, var(--ico) 24%, transparent); }
+.ico[fill='currentColor'] :is(path):not([fill]) { fill: var(--ico); }
+
+/* A button takes the tone of the icon in it. */
+:is(button, .btn):has(.t-blue) { --tone: var(--c-blue); }
+:is(button, .btn):has(.t-violet) { --tone: var(--c-violet); }
+:is(button, .btn):has(.t-amber) { --tone: var(--c-amber); }
+:is(button, .btn):has(.t-green) { --tone: var(--c-green); }
+:is(button, .btn):has(.t-red) { --tone: var(--c-red); }
+:is(button, .btn):has(.t-pink) { --tone: var(--c-pink); }
+:is(button, .btn):has(.t-teal) { --tone: var(--c-teal); }
+:is(button, .btn):has(.t-orange) { --tone: var(--c-orange); }
+
+.btn:not(.primary, .active, .danger-ghost, .stepper-btn),
+:is(.mode-tab, .tool-tile):not(.active) {
+  background: color-mix(in srgb, var(--tone, var(--accent)) 15%, var(--bg-2));
+  border-color: color-mix(in srgb, var(--tone, var(--accent)) 45%, var(--border));
+}
+.btn:not(.primary, .active, .danger-ghost, .stepper-btn):hover:not(:disabled),
+:is(.mode-tab, .tool-tile):not(.active):hover:not(:disabled) {
+  background: color-mix(in srgb, var(--tone, var(--accent)) 28%, var(--bg-2));
+  border-color: var(--tone, var(--accent));
+}
+:is(.tbtn, .panel-tab):not(.active, .primary, .danger):hover:not(:disabled) {
+  background: color-mix(in srgb, var(--tone, var(--accent)) 20%, var(--bg-2));
+  border-color: color-mix(in srgb, var(--tone, var(--accent)) 50%, var(--border));
+}
+.icon-btn:hover:not(:disabled) { background: color-mix(in srgb, var(--tone, var(--accent)) 22%, var(--bg-2)); }
+
+/* Chosen and main buttons are filled with their icon's colour, the icon on a
+   white tile. */
+:is(.btn, .panel-tab, .tab, .rail-btn, .bg-chip).active:has(.ico),
+:is(.btn, .tbtn).primary:has(.ico) {
+  background: color-mix(in srgb, var(--tone, var(--accent)) 70%, #000); border-color: var(--tone, var(--accent)); color: #fff;
+}
+:is(.btn, .tbtn).primary:has(.ico):hover:not(:disabled) { background: color-mix(in srgb, var(--tone, var(--accent)) 84%, #000); color: #fff; }
+:is(.btn, .panel-tab, .tab, .rail-btn, .bg-chip).active .ico,
+:is(.btn, .tbtn).primary .ico {
+  --ico: color-mix(in srgb, var(--ico-base) 82%, #000);
+  background: #fff; border-radius: 4px; box-shadow: 0 0 0 1.5px #fff;
+}
+/* A tool that is switched on: a clear wash and a full border. */
+.tbtn.active, .menu-wrap .tbtn.active, .model-picker > .tbtn.with-label.active {
+  background: color-mix(in srgb, var(--tone, var(--accent)) 26%, var(--bg-2));
+  border-color: var(--tone, var(--accent)); color: var(--text);
+}
+/* The close button turns red under the pointer; its cross turns white. */
+.winbtn-close:hover .ico { --ico: #fff; }
