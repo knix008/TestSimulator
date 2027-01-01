@@ -2,7 +2,7 @@
 // picture the names, rulers, scale and compass.
 import { Painter, mul, look, lens, inverse, apply } from './gl.js';
 import { L, length, height } from './i18n.js';
-import { inks, gridOf, scaleBar, inBar, barAt, compass, round, unitFor, rulers } from './measure.js';
+import { inks, gridOf, scaleBar, inBar, barAt, compass, round, unitFor, rulers, RULER } from './measure.js';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const RAD = Math.PI / 180;
@@ -16,10 +16,12 @@ export class View3D {
     this.host = host; this.looks = looks; this.on = on;
     this.canvas = document.createElement('canvas');
     this.over = document.createElement('canvas');
-    this.over.className = 'measures';
+    // The rulers have a sheet of their own: the mouse moves in them without a new picture of the land.
+    this.edge = document.createElement('canvas');
+    this.over.className = this.edge.className = 'measures';
     this.canvas.tabIndex = 0;
     this.canvas.setAttribute('aria-label', L('3D 지형', '3D land'));
-    host.append(this.canvas, this.over);
+    host.append(this.canvas, this.over, this.edge);
     this.painter = new Painter(this.canvas);
     this.camera = { x: 0, y: 0, z: 0, turn: 20, tilt: 42, far: 1.35 };
     this.sun = { azimuth: 150, altitude: 40 };
@@ -64,7 +66,7 @@ export class View3D {
     if (!w || !h) return;
     const r = Math.min(devicePixelRatio || 1, this.looks.sharp ?? 2);
     this.ratio = r; this.w = w; this.h = h;
-    for (const c of [this.canvas, this.over]) { c.width = Math.round(w * r); c.height = Math.round(h * r); }
+    for (const c of [this.canvas, this.over, this.edge]) { c.width = Math.round(w * r); c.height = Math.round(h * r); }
     this.frame();
   }
   eye() { const { x, y, z, turn, tilt, far } = this.camera; const [s, c] = [Math.sin(turn * RAD), Math.cos(turn * RAD)]; const [st, ct] = [Math.sin(tilt * RAD), Math.cos(tilt * RAD)]; return [x - s * ct * far, y - c * ct * far, z + st * far]; }
@@ -115,8 +117,8 @@ export class View3D {
       held = { from: p, p, moved: false, button: e.button, pan: e.button === 1 || e.button === 2 || e.shiftKey };
     });
     c.addEventListener('pointermove', (e) => {
-      const p = at(e);
-      if (!held) { this.mouse = p; this.hover(p); return; }
+      const p = this.mouse = at(e); this.rule();
+      if (!held) { this.hover(p); return; }
       if (held.bar) { this.on.bar?.(barAt(this.looks.rulers, this.bar, this.w, this.h, p[0] - held.bar[0], p[1] - held.bar[1])); this.draw(); return; }
       if (touches.size === 2) {
         const [a0, b0] = [...touches.values()]; touches.set(e.pointerId, p); const [a1, b1] = [...touches.values()];
@@ -141,7 +143,7 @@ export class View3D {
       if (was.button === 2) this.on.menu?.(place, e); else if (was.button === 0) this.on.pick?.(place, e);
     };
     c.addEventListener('pointerup', up); c.addEventListener('pointercancel', up);
-    c.addEventListener('pointerleave', () => { this.mouse = null; this.on.hover?.(null); this.draw(); });
+    c.addEventListener('pointerleave', () => { this.mouse = null; cancelAnimationFrame(this.hovering); this.on.hover?.(null); this.rule(); });
     c.addEventListener('contextmenu', (e) => e.preventDefault());
     c.addEventListener('dblclick', (e) => { if (this.on.busy?.()) return; const p = this.pick(...at(e)); if (p) this.flyTo(p.x, p.y, this.camera.far * this.size / 1.35 * 0.5); });
     c.addEventListener('wheel', (e) => {
@@ -159,7 +161,7 @@ export class View3D {
       if (f && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); e.stopPropagation(); f(); this.changed(); }
     });
   }
-  hover(p) { if (!this.land) return; cancelAnimationFrame(this.hovering); this.hovering = requestAnimationFrame(() => { this.on.hover?.(this.pick(...p)); if (this.looks.rulers) this.draw(); }); }
+  hover(p) { if (!this.land) return; cancelAnimationFrame(this.hovering); this.hovering = requestAnimationFrame(() => { this.on.hover?.(this.pick(...p)); }); }
 
   /** The place on the land under a point of the picture: metres from the middle and its height; or null. */
   pick(px, py) {
@@ -256,15 +258,29 @@ export class View3D {
   paint() {
     const g = this.over.getContext('2d'); const { w, h, looks: o } = this;
     g.setTransform(this.ratio, 0, 0, this.ratio, 0, 0); g.clearRect(0, 0, w, h);
-    if (!this.land || this.bare) return;
+    if (this.bare) return;
+    this.rule();
+    if (!this.land) return;
     const ink = this.ink ??= inks();
     const taken = o.compass ? [[w - 72, (o.rulers ? 22 : 0) + 8, 64, 64]] : [];
     if (this.bar && o.scaleBar) taken.push(this.bar);
+    if (o.rulers) taken.push([0, 0, w, RULER]);
     if (o.edges) this.edges(g, ink, taken);
     this.label(g, ink, taken);
-    if (o.rulers) { const mid = this.screen(this.camera.x, this.camera.y, this.camera.z) ?? [w / 2, h / 2]; rulers(g, w, h, ink, { scale: this.scale(), zero: mid, mouse: this.mouse }); }
+    if (this.still && o.rulers === 'both') this.ruled(g);
     this.bar = o.scaleBar ? scaleBar(g, w, h, ink, { scale: this.scale(), at: o.barAt, rulers: o.rulers, note: L('축척', 'Scale'), still: this.still }) : null;
     if (o.compass) compass(g, w - 40, (o.rulers ? 22 : 0) + 40, 28, this.camera.turn, ink);
+  }
+
+  /** The rulers on their sheet, 0 where the camera looks. Beside the map there is the upper one only. */
+  rule() {
+    if (!this.w || this.bare || this.still) return;
+    const g = this.edge.getContext('2d'); g.setTransform(this.ratio, 0, 0, this.ratio, 0, 0); g.clearRect(0, 0, this.w, this.h);
+    if (this.looks.rulers) this.ruled(g, this.mouse);
+  }
+  ruled(g, mouse = null) {
+    const c = this.camera; const { w, h } = this;
+    rulers(g, w, h, this.ink ??= inks(), { scale: this.land ? this.scale() : 0, zero: (this.land && this.m && this.screen(c.x, c.y, c.z)) || [w / 2, h / 2], mouse, left: this.looks.rulers === 'both' });
   }
 
   /** Rulers along the two near edges of the block and up one of its corners. */
@@ -315,13 +331,14 @@ export class View3D {
   label(g, ink, taken) {
     const { w, h, looks: o } = this;
     g.save(); g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+    const top = o.rulers ? RULER : 0;
     const free = (r) => !taken.some((q) => q[0] < r[0] + r[2] && r[0] < q[0] + q[2] && q[1] < r[1] + r[3] && r[1] < q[1] + q[3]);
     const one = (key, n, text, { mark, peak, color }) => {
       const p = this.place(n.x, n.y, n.z);
       if (!p || p[0] < 0 || p[0] > w || p[1] < 0 || p[1] > h) return false;
       g.font = `${mark || peak ? 600 : 500} ${mark ? 12.5 : 11.5}px ${ink.font}`;
-      const wide = g.measureText(text).width + 12; const y = p[1] - (mark ? 40 : 26);
-      const r = [Math.min(w - wide - 3, Math.max((o.rulers ? 22 : 0) + 3, p[0] - wide / 2)), y - 9, wide, 18];
+      const wide = g.measureText(text).width + 12; const y = mark ? Math.max(top + 11, p[1] - 40) : p[1] - 26;
+      const r = [Math.min(w - wide - 3, Math.max((o.rulers === 'both' ? RULER : 0) + 3, p[0] - wide / 2)), y - 9, wide, 18];
       if (!mark && !free(r)) return false;
       if (!this.clear(key, n.x, n.y, n.z)) return false;
       taken.push(r);
@@ -332,11 +349,11 @@ export class View3D {
       g.fillStyle = '#fff'; g.fillText(text, r[0] + wide / 2, y + 0.5);
       return true;
     };
-    const tags = (this.tags ?? []).map((t) => { const p = this.place(t.x, t.y, t.z); g.font = `600 11.5px ${ink.font}`; const wide = g.measureText(t.text).width + 10; if (p) taken.push([p[0] - wide / 2, p[1] - 26, wide, 17]); return { ...t, p, wide }; });
+    const tags = (this.tags ?? []).map((t) => { const p = this.place(t.x, t.y, t.z); g.font = `600 11.5px ${ink.font}`; const wide = g.measureText(t.text).width + 10; const y = p && p[1] > top ? Math.max(top + 2, p[1] - 26) : p?.[1] - 26; if (p) taken.push([p[0] - wide / 2, y, wide, 17]); return { ...t, p, y, wide }; });
     for (const m of this.marks) one(`m${m.id}`, m, m.name || '·', { mark: true, color: m.color });
     let n = 0;
     if (o.names) for (const [i, p] of this.names.entries()) { if (n >= (o.most ?? 40)) break; if (one(`n${i}`, p, p.what === 'peak' ? `${p.say}${p.ele ? ` ${height(p.ele)}` : ''}` : p.say, { peak: p.what === 'peak' })) n++; }
-    for (const { p, wide, ...t } of tags) { if (!p) continue; g.font = `600 11.5px ${ink.font}`; g.fillStyle = t.color; g.beginPath(); g.roundRect(p[0] - wide / 2, p[1] - 26, wide, 17, 5); g.fill(); g.fillStyle = '#fff'; g.fillText(t.text, p[0], p[1] - 17); }
+    for (const { p, y, wide, ...t } of tags) { if (!p) continue; g.font = `600 11.5px ${ink.font}`; g.fillStyle = t.color; g.beginPath(); g.roundRect(p[0] - wide / 2, y, wide, 17, 5); g.fill(); g.fillStyle = '#fff'; g.fillText(t.text, p[0], y + 9); }
     g.restore();
   }
 
@@ -351,5 +368,5 @@ export class View3D {
     this.still = false; if (wide) size(was[0]); else this.frame();
     return out;
   }
-  stop() { cancelAnimationFrame(this.asked); cancelAnimationFrame(this.going); this.hidden = true; this.watch.disconnect(); this.painter.stop(); this.canvas.remove(); this.over.remove(); }
+  stop() { cancelAnimationFrame(this.asked); cancelAnimationFrame(this.going); this.hidden = true; this.watch.disconnect(); this.painter.stop(); this.canvas.remove(); this.over.remove(); this.edge.remove(); }
 }

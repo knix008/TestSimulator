@@ -84,12 +84,12 @@ export class Map2D {
       if (this.looks.tool === 'area-new' && !e.ctrlKey && !e.metaKey) held.fresh = p; else if (!e.ctrlKey && !e.metaKey) { const g = this.grip(p); if (g) Object.assign(held, g, { box: this.box() }); }
     });
     c.addEventListener('pointermove', (e) => {
-      const p = at(e);
-      if (!held) { this.mouse = p; c.style.cursor = this.looks.tool === 'area-new' ? 'crosshair' : this.grip(p)?.cursor ?? (inBar(this.bar, ...p) ? 'move' : this.looks.tool === 'select' ? 'grab' : 'crosshair'); this.on.hover?.(this.toPlace(...p)); this.draw(); return; }
+      const p = this.mouse = at(e);
+      if (!held) { c.style.cursor = this.looks.tool === 'area-new' ? 'crosshair' : this.grip(p)?.cursor ?? (inBar(this.bar, ...p) ? 'move' : this.looks.tool === 'select' ? 'grab' : 'crosshair'); this.on.hover?.(this.toPlace(...p)); this.draw(); return; }
       if (held.bar) { this.on.bar?.(barAt(this.looks.rulers, this.bar, this.w, this.h, p[0] - held.bar[0], p[1] - held.bar[1])); this.draw(); return; }
       if (touches.size === 2) { const [a0, b0] = [...touches.values()]; touches.set(e.pointerId, p); const [a1, b1] = [...touches.values()]; const d = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) || 1; held.moved = true; this.zoomBy(Math.log2(d(a1, b1) / d(a0, b0)), (a1[0] + b1[0]) / 2, (a1[1] + b1[1]) / 2); return; }
       if (!held.moved && Math.hypot(p[0] - held.from[0], p[1] - held.from[1]) < 4) return;
-      held.moved = true; this.mouse = p;
+      held.moved = true;
       const [dx, dy] = [p[0] - held.p[0], p[1] - held.p[1]]; held.p = p;
       if (held.fresh) {
         const [x, y] = held.fresh; let [w, h] = [p[0] - x, p[1] - y];

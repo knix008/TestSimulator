@@ -25,10 +25,11 @@ export function round(least) {
 /** The fine and the bold squares of the grid. `scale` is pixels a metre. */
 export function gridOf(scale) { if (!(scale > 0 && scale < Infinity)) return [1, 5]; const big = round(90 / scale); return [big / 5, big]; }
 
-/** Rulers at the top and the left of a picture w × h, the mouse in red. `zero` is where 0 lies. */
-export function rulers(g, w, h, ink, { scale, zero, mouse }) {
-  if (!(scale > 0 && scale < Infinity)) return;
-  const big = round(80 / scale);
+/** Rulers at the top and, unless `left` is false, at the left of a picture w × h. A red line in them
+ *  shows the mouse. `zero` is where 0 lies. Without a scale they are empty but keep their place. */
+export function rulers(g, w, h, ink, { scale, zero, mouse, left = true }) {
+  const known = scale > 0 && scale < Infinity;
+  const big = known ? round(80 / scale) : 1;
   const [unit, name] = unitFor(big);
   const word = (v) => String(Math.round((v / unit) * 1000) / 1000).replace('-', '−');
   const band = (long, from, turn) => {
@@ -38,7 +39,7 @@ export function rulers(g, w, h, ink, { scale, zero, mouse }) {
     g.fillStyle = ink.band; g.fillRect(0, 0, long, RULER);
     g.beginPath(); g.moveTo(0, RULER - 0.5); g.lineTo(long, RULER - 0.5);
     g.fillStyle = ink.text; g.font = `10px ${ink.font}`; g.textAlign = 'left'; g.textBaseline = 'top';
-    for (let i = Math.ceil(-from / scale / (big / 10)); ; i++) {
+    if (known) for (let i = Math.ceil(-from / scale / (big / 10)); ; i++) {
       const x = from + i * (big / 10) * scale;
       if (x > long) break;
       const k = i % 10 === 0 ? 4 : i % 5 === 0 ? RULER - 9 : RULER - 5;
@@ -47,17 +48,14 @@ export function rulers(g, w, h, ink, { scale, zero, mouse }) {
     }
     g.globalAlpha = 0.6; g.strokeStyle = ink.text; g.lineWidth = 1; g.stroke(); g.globalAlpha = 1;
     const at = mouse ? (turn ? long - mouse[1] : mouse[0]) : -1;
-    if (at >= 0) {
-      g.strokeStyle = g.fillStyle = '#e0261b'; g.lineWidth = 1.5;
-      g.beginPath(); g.moveTo(at, 0); g.lineTo(at, RULER); g.stroke();
-      g.beginPath(); g.moveTo(at - 5, RULER - 7); g.lineTo(at + 5, RULER - 7); g.lineTo(at, RULER); g.closePath(); g.fill();
-    }
+    if (at >= 0) { g.strokeStyle = '#e0261b'; g.lineWidth = 2; g.beginPath(); g.moveTo(at, 0); g.lineTo(at, RULER); g.stroke(); }
     g.restore();
   };
   g.setLineDash([]);
-  band(w, zero[0], false); band(h, h - zero[1], true);
+  if (left) band(h, h - zero[1], true);
+  band(w, zero[0], false);
   g.fillStyle = ink.band; g.fillRect(0, 0, RULER, RULER);
-  g.fillStyle = ink.text; g.font = `9px ${ink.font}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(name, RULER / 2, RULER / 2);
+  g.fillStyle = ink.text; g.font = `9px ${ink.font}`; g.textAlign = 'center'; g.textBaseline = 'middle'; if (known) g.fillText(name, RULER / 2, RULER / 2);
 }
 
 /** How much smaller than life the picture is, and a bar of a round length. `at`: its place as a

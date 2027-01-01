@@ -472,7 +472,7 @@ class App {
   dress() {
     const { s, doc } = this; const o = doc.look;
     Object.assign(this.flat.looks, { tool: this.tool, rulers: s.rulers, scaleBar: s.scaleBar, barAt: s.scaleAt, degrees: s.degrees, grid: s.grid, contours: o.contours, shade2: s.shade2 && o.shadows, sunWay: s.sunWay, zoomSpeed: s.wheelSpeed, wheelTurn: s.wheelTurn });
-    if (this.v3) { const was = this.v3.looks.sharp; Object.assign(this.v3.looks, o, { sharp: s.sharp, fov: s.fov, turnSpeed: s.turnSpeed, zoomSpeed: s.zoomSpeed, wheelTurn: s.wheelTurn, still: s.still, rulers: s.rulers && this.view === '3d', scaleBar: s.scaleBar, barAt: s.scaleAt3, most: s.most }); this.v3.seen.clear(); this.v3.ground?.(); if (was !== s.sharp) this.v3.resize(); this.v3.draw(); }
+    if (this.v3) { const was = this.v3.looks.sharp; Object.assign(this.v3.looks, o, { sharp: s.sharp, fov: s.fov, turnSpeed: s.turnSpeed, zoomSpeed: s.zoomSpeed, wheelTurn: s.wheelTurn, still: s.still, rulers: s.rulers && (this.view === '3d' ? 'both' : 'top'), scaleBar: s.scaleBar, barAt: s.scaleAt3, most: s.most }); this.v3.seen.clear(); this.v3.ground?.(); if (was !== s.sharp) this.v3.resize(); this.v3.draw(); }
     if (o.contours !== this.hadContours || o.step !== this.hadStep) { this.hadContours = o.contours; this.hadStep = o.step; this.contours(); }
     this.relief(); this.credits();
     this.flat.draw();

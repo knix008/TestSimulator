@@ -160,7 +160,7 @@ Shading, haze, water, contours, scales along the edges, cut sides, sky and compa
 
 ## Scale and rulers
 
-The rulers of the map begin at the south-west corner of the area. Drag the scale bar where you like it. The scale of the map is true at the latitude of its middle. A ratio such as `1:25,000` is for a screen of 96 dpi and may differ on yours. In 3D the scale is true at the point the camera looks at; nearer things look larger, farther ones smaller.
+The rulers of the map begin at the south-west corner of the area. The ruler above the 3D view begins at the point the camera looks at; when 3D stands alone there is one at the left too. A red line in the rulers shows where the mouse is. Drag the scale bar where you like it. The scale of the map is true at the latitude of its middle. A ratio such as `1:25,000` is for a screen of 96 dpi and may differ on yours. In 3D the scale is true at the point the camera looks at; nearer things look larger, farther ones smaller.
 
 Metres or feet are chosen in the settings.
 
