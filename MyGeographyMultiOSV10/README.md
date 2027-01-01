@@ -9,7 +9,7 @@ MyGeography turns maps into 3D. Choose any place on earth: the program fetches i
 - **Maps of many sites:** 23 base maps (18 without a key), 6 overlays and 5 sources of heights are built in, and you can add your own tile servers.
 - **3D with AI:** say what you would like, and a model of your choice plans the place, land, buildings and light. Ollama, Claude, OpenAI, Gemini, Grok, Mistral, DeepSeek, OpenRouter and compatible servers.
 - **Your own buildings and land,** on real or empty ground.
-- **3D land:** up to 2049 × 2049 points, with the map, height colours, steepness, slope direction or hours of sun on it, buildings with their heights, windows and roofs, and names of places and peaks.
+- **3D land:** up to 2049 × 2049 points, with the map, height colours, steepness, slope direction or hours of sun on it, buildings with their heights, parts, windows and roofs, trees, bridges, walls and masts, and names of places and peaks.
 - **Scale and rulers:** rulers, a scale bar, grids of distance, latitude and longitude, and scales along the edges of the 3D block. Metres or feet.
 - **The sun:** height and direction for any place, date and hour; sunrise, sunset and twilight; the day as a film; a map of sun hours.
 - **Shading and shadows:** land and buildings cast shadows by their true heights, on the map as well as in 3D.
@@ -30,7 +30,9 @@ Read next: the [user's guide](USERSGUIDE.md), the [tutorial](doc/Tutorial.en.md)
 - **Only Windows has been built and tested.** The code and settings for macOS and Linux are there; their installers have to be built on those systems.
 - **The program is not signed.** Windows may warn before the first start.
 
-- **Walls are drawn, not photographed.** Windows and storeys follow from the size of a building. GLB and OBJ files have plain buildings.
+- **Walls are drawn, not photographed.** Windows and storeys follow from the size of a building. GLB and OBJ files have plain buildings and no trees.
+- **Not every height is measured.** Buildings without one are estimated from their storeys, size and neighbours; the log counts them. The decks of bridges and the single trees of woods are estimates too.
+- **The heights of the land have false hills beside some tall buildings,** because they were measured from the air. They are removed under buildings and around the pylons of bridges only.
 - **AI services that need a key have been tried only against a stand-in,** because no keys were available. Ollama was tried for real. What an AI builds is imagined.
 
 ## Requirements

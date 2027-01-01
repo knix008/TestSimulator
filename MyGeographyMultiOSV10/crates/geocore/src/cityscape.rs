@@ -150,11 +150,11 @@ impl Work<'_> {
             }
         }
     }
-    fn put(&mut self, ring: Vec<P>, from: f64, height: f64) { self.h.push(House { rings: vec![ring], height, from, colour: None, taper: 1.0, middle: None, plain: false }); }
+    fn put(&mut self, ring: Vec<P>, from: f64, height: f64) { self.h.push(House { rings: vec![ring], height, from, colour: None, taper: 1.0, middle: None, plain: false, ..House::default() }); }
     /// A piece of one colour that narrows to the top: a roof, a spire, the crown of a tree.
     fn cap(&mut self, ring: Vec<P>, from: f64, height: f64, taper: f64, c: [f32; 3]) {
         let m = middle(&ring);
-        self.h.push(House { rings: vec![ring], height, from, colour: Some(c), taper, middle: Some(m), plain: true });
+        self.h.push(House { rings: vec![ring], height, from, colour: Some(c), taper, middle: Some(m), plain: true, ..House::default() });
     }
     fn tree(&mut self, p: P, r: f64) {
         if !self.g.inside(p[0], p[1]) || shore(self.kind, p[0], p[1], self.s) < 4.0 { return }
@@ -228,7 +228,7 @@ impl Work<'_> {
             rings.push(yard);
         }
         let t = hash(r[0][0] as i64, r[0][1] as i64, 3) as f32 * 0.07;
-        self.h.push(House { rings, height: high, from: 0.0, colour: Some([0.93 - t, 0.87 - t, 0.75 - t]), taper: 1.0, middle: None, plain: false });
+        self.h.push(House { rings, height: high, from: 0.0, colour: Some([0.93 - t, 0.87 - t, 0.75 - t]), taper: 1.0, middle: None, plain: false, ..House::default() });
     }
     /// Roads over the water, where a wide street meets it.
     fn bridges(&mut self, line: impl Fn(f64) -> P, half: f64, most: f64) {
@@ -250,7 +250,7 @@ impl Work<'_> {
             let side = |p: P, k: f64| [p[0] + n[0] * k, p[1] + n[1] * k];
             let ring = vec![side(p, 1.0), side(q, 1.0), side(q, -1.0), side(p, -1.0)];
             if !ring.iter().all(|p| self.g.inside(p[0], p[1])) { continue }
-            self.h.push(House { rings: vec![ring], height: 3.4, from: 0.6, colour: Some([0.62, 0.62, 0.62]), taper: 1.0, middle: Some(p), plain: true });
+            self.h.push(House { rings: vec![ring], height: 3.4, from: 0.6, colour: Some([0.62, 0.62, 0.62]), taper: 1.0, middle: Some(p), plain: true, ..House::default() });
             if l > 200.0 {
                 // Long ones hang from pylons.
                 for (c, k) in [(mix(p, q, 0.3), 1.0), (mix(p, q, 0.3), -1.0), (mix(p, q, 0.7), 1.0), (mix(p, q, 0.7), -1.0)] {
@@ -432,7 +432,7 @@ impl Work<'_> {
                 let (c, y, l) = (x + 30.0 + 20.0, -800.0 - 40.0 * own(3), 85.0 + 40.0 * own(4));
                 let hull = vec![[c - 13.0, y - l], [c - 13.0, y + l * 0.7], [c, y + l], [c + 13.0, y + l * 0.7], [c + 13.0, y - l]];
                 let dark = [[0.16, 0.24, 0.38], [0.50, 0.16, 0.14], [0.20, 0.22, 0.24]][(own(5) * 2.99) as usize];
-                let mut ship = |ring: Vec<P>, from: f64, height: f64, c: [f32; 3]| self.h.push(House { rings: vec![ring], height, from, colour: Some(c), taper: 1.0, middle: Some([x, y]), plain: true });
+                let mut ship = |ring: Vec<P>, from: f64, height: f64, c: [f32; 3]| self.h.push(House { rings: vec![ring], height, from, colour: Some(c), taper: 1.0, middle: Some([x, y]), plain: true, ..House::default() });
                 ship(hull, 0.0, 6.0, dark);
                 ship(bar(c - 11.0, y - l + 6.0, c + 11.0, y - l + 26.0), 6.0, 24.0, [0.94, 0.94, 0.92]);
                 for j in 0..5 { let z = y - l + 36.0 + f64::from(j) * l * 0.24; ship(bar(c - 10.0, z, c + 10.0, z + l * 0.2), 6.0, 10.0 + 6.0 * own(70 + i64::from(j)), [[0.72, 0.30, 0.22], [0.24, 0.44, 0.60], [0.84, 0.60, 0.26]][(own(80 + i64::from(j)) * 2.99) as usize]); }
@@ -505,7 +505,7 @@ mod tests {
             }
             let (v, t) = mesh(&c.grid, &c.houses);
             assert!(v.iter().all(|v| v.is_finite()) && v.len() < 12_000_000 && t.len() > 9000, "{k}: {} numbers", v.len());
-            assert_eq!(tops(&c.grid, &c.houses).len(), c.grid.z.len());
+            assert_eq!(tops(&c.grid, &c.houses).0.len(), c.grid.z.len());
             let tall = c.houses.iter().map(|h| h.height).fold(0.0, f64::max);
             assert!(!seen.contains(&(c.houses.len(), tall.to_bits())), "{k} looks like another");
             seen.push((c.houses.len(), tall.to_bits()));

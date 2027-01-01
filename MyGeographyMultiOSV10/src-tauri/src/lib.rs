@@ -127,8 +127,8 @@ fn remember_file(files: State<'_, Files>, path: PathBuf, keep: bool) {
 
 /// What a service gave, kept for a while so that the same tile is not asked for twice.
 #[tauri::command]
-async fn fetch_bytes(app: AppHandle, url: String, keep: bool) -> R<Response> {
-    blocking(move || app.state::<net::Net>().get(&url, keep)).await.map(Response::new)
+async fn fetch_bytes(app: AppHandle, url: String, keep: bool, part: Option<(u64, u64)>) -> R<Response> {
+    blocking(move || app.state::<net::Net>().part(&url, part, keep)).await.map(Response::new)
 }
 #[derive(Serialize)]
 struct Answer {

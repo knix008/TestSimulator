@@ -8,7 +8,7 @@ import { L, lang } from './i18n.js';
 /** How finely: points on the longer side, pixels of the picture, height tiles at most. */
 export const DETAIL = { fast: [257, 1024, 30], normal: [513, 2048, 64], fine: [1025, 4096, 144], finest: [2049, 8192, 300] };
 /** How the land looks when nothing else was chosen. */
-export const LOOKS = { mode: 'map', up: 1, shade: 100, shadows: true, contours: false, step: 0, grid: false, edges: true, block: true, sky: true, haze: 15, water: true, level: 0, town: true, skin: true, names: true, compass: true };
+export const LOOKS = { mode: 'map', up: 1, shade: 100, shadows: true, contours: false, step: 0, grid: false, edges: true, block: true, sky: true, haze: 15, water: true, level: 0, town: true, things: true, skin: true, names: true, compass: true };
 /** What the steps of making a land weigh in the whole, as far as they take time. */
 const WEIGH = { heights: 0.38, land: 0.06, light: 0.08, map: 0.36, town: 0.12 };
 /** Houses only where they can be seen: on land up to this many metres across. */
@@ -132,25 +132,53 @@ export class Scene {
     if (!this.hooks.making()) this.steps = { town: 0 };
     await land('town', { buildings: looks.town ? doc.buildings ?? [] : [] }); this.stopped(n);
     this.tall = 0; this.houses = 0;
+    const more = this.things(real && looks.things && wide <= TOWN_MOST, n, signal);
     if (real && (houses || looks.names)) {
       const s = await net.vectorSource(this.hooks.source('vector'));
       let z = Math.min(14, s.max);
       let tiles = (await land('tiles', { region, z })).ok;
       // Names alone come from coarser tiles: twenty are plenty.
       while (!houses && tiles.length > 20 && z > 0) tiles = (await land('tiles', { region, z: --z })).ok;
-      let bad = null; let got = 0;
-      await Promise.all(tiles.map(async ([x, y]) => { try { const b = await net.tile(s, z, x, y, { signal }); this.stopped(n); await land('vector', { z, x, y, houses, names: true }, b); } catch (e) { if (e.name === 'AbortError') throw e; if (!/404/.test(e.message)) bad = e; } got++; this.step(n, 'town', 0.02 + 0.68 * got / tiles.length, `건물과 지명을 받는 중 ${got}/${tiles.length}`, `Fetching buildings and names ${got}/${tiles.length}`); }));
+      let bad = null; let got = 0; let poor = 0; const shapes = this.hooks.source('buildings');
+      await Promise.all(tiles.map(async ([x, y]) => { try {
+          // Names come from the one service, houses from the other, which knows their roofs and parts. Where that is away, plain houses stand in.
+          const [b, h] = await Promise.all([net.tile(s, z, x, y, { signal }), houses && shapes ? net.piece(shapes, z, x, y, { signal }).then((t) => t ?? true, (e) => { if (e.name === 'AbortError') throw e; this.lastTown = e; return null; }) : null]);
+          this.stopped(n); let good = h === true; if (h && h !== true) try { await land('buildings', { z, x, y }, h); good = true; } catch (e) { this.lastTown = e; }
+          if (houses && !good) poor++;
+          this.stopped(n); await land('vector', { z, x, y, houses: houses && !good, names: true }, b);
+        } catch (e) { if (e.name === 'AbortError') throw e; if (!/404/.test(e.message)) bad = e; } got++; this.step(n, 'town', 0.02 + 0.68 * got / tiles.length, `건물과 지명을 받는 중 ${got}/${tiles.length}`, `Fetching buildings and names ${got}/${tiles.length}`); }));
       this.stopped(n);
+      if (poor) this.hooks.log('warning', L(`건물 타일 ${poor}개는 지붕과 부분이 없는 간단한 자료로 세웠습니다.`, `${poor} tiles of buildings were made from plain data without roofs and parts.`), this.lastTown);
       if (bad) this.hooks.log('warning', L('건물·지명 일부를 받지 못했습니다.', 'Some buildings or names did not arrive.'), bad);
     }
+    await more; this.stopped(n);
     this.step(n, 'town', 0.75, '건물을 세우는 중', 'Putting up the buildings');
     const r = await land('built'); this.stopped(n); this.step(n, 'town', 0.85);
     await this.view.painter.town(r.floats(0, r.ok.numbers), r.ok.corners ? r.ints(r.ok.numbers, r.ok.corners) : new Uint32Array(), () => n === this.turn); this.stopped(n);
+    const { numbers, corners, lower, trees } = r.ok; this.view.painter.trees(r.floats(numbers + corners + lower * 2, trees));
+    this.sink(r); this.stand = r.ok.things;
     this.houses = r.ok.houses; this.tall = r.ok.tall;
+    const t = r.ok.told; this.told = t;
+    if (t.measured + t.storeys + t.guessed) this.hooks.log('info', L(`건물 ${(t.measured + t.storeys + t.guessed).toLocaleString()}채: 높이를 아는 것 ${t.measured.toLocaleString()}, 층수로 계산한 것 ${t.storeys.toLocaleString()}, 크기와 둘레로 어림한 것 ${t.guessed.toLocaleString()}`, `${(t.measured + t.storeys + t.guessed).toLocaleString()} buildings: ${t.measured.toLocaleString()} of known height, ${t.storeys.toLocaleString()} from their storeys, ${t.guessed.toLocaleString()} estimated from size and neighbours`));
+    const w = this.stand; if (w.trees + w.bridges + w.walls + w.masts + w.lamps) this.hooks.log('info', L(`땅 위의 물체: 나무 ${w.trees.toLocaleString()}그루, 다리 ${w.bridges.toLocaleString()}, 담과 성벽 ${w.walls.toLocaleString()}, 탑과 기둥 ${w.masts.toLocaleString()}, 가로등 ${w.lamps.toLocaleString()}`, `On the ground: ${w.trees.toLocaleString()} trees, ${w.bridges.toLocaleString()} bridges, ${w.walls.toLocaleString()} walls, ${w.masts.toLocaleString()} masts, ${w.lamps.toLocaleString()} lamps`));
     this.rawNames = r.ok.names; this.speak();
-    if (this.houses) await this.light(); else this.view.draw();
+    if (this.houses || w.trees + w.bridges) await this.light(); else this.view.draw();
     this.stopped(n); this.step(n, 'town', 1);
     this.hooks.built?.();
+  }
+  /** Trees, bridges, walls and masts. Without them the land is still good, so that nothing here stops it. */
+  async things(wanted, n, signal) {
+    const s = this.hooks.source('things'); if (!wanted || !s) return;
+    const z = s.max; let bad = null; const { region } = this.land;
+    await Promise.all((await land('tiles', { region, z })).ok.map(async ([x, y]) => { try { const b = await net.piece(s, z, x, y, { signal }); this.stopped(n); if (b) await land('things', { z, x, y }, b); } catch (e) { if (e.name !== 'AbortError') bad = e; } }));
+    if (bad && n === this.turn) this.hooks.log('warning', L('나무와 다리 일부를 받지 못했습니다.', 'Some trees and bridges did not arrive.'), bad);
+  }
+  /** Where the land would come through a roof it is drawn lower. Its heights stay as they are. */
+  sink(r) {
+    const { numbers, corners, lower: n } = r.ok; if (!n && !this.sunk) return;
+    const { nx, ny, z } = this.land; const d = z.slice();
+    if (n) { const at = r.ints(numbers + corners, n); const to = r.floats(numbers + corners + n, n); at.forEach((k, i) => { d[k] = Math.min(d[k], to[i]); }); }
+    this.sunk = n > 0; this.view.painter.heights(nx, ny, d);
   }
   /** Names in the language of the page. */
   speak() { this.view.names = (this.rawNames ?? []).map((p) => ({ ...p, say: (lang() === 'ko' ? p.ko : p.en) ?? p.name })); this.view.seen.clear(); }

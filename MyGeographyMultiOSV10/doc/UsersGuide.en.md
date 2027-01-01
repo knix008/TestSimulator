@@ -101,9 +101,13 @@ Land and buildings cast shadows by their true heights, whatever Heights times sa
 
 **Map of sun hours** colours the land by how long the sun shines on it that day, and gives the mean energy under a clear sky. Clouds are not counted.
 
-## Buildings and names
+## Buildings, trees and bridges, names
 
-Areas with sides up to 14 km get the buildings of OpenStreetMap. Buildings of unknown height are drawn low. Roofs carry the chosen map or satellite photo; walls get windows and storeys. The program chooses the walls from the size and height of a building: they are not photos of it. Switch **Walls and roofs** off on the right for plain ones. Names and peaks appear nearest and largest first; those behind a mountain are left out.
+Areas with sides up to 14 km get the buildings of Overture Maps, with the shapes of their roofs and the parts of towers that narrow towards the top. Where a height is unknown it follows from the number of storeys; where that is unknown too, it is estimated from the size of the building and its neighbours. The **Log** at the bottom tells how many there are of each. If this data does not arrive, plain buildings from OpenFreeMap stand in.
+
+Other things stand in their places too: trees and woods, bridges with piers, pylons and cables, town walls and fences, power lines and their masts, wind turbines, radio masts, street lamps and piers. Where the map gives no size, a usual one is taken. The single trees of a wood, the height of a bridge's deck and the places of its piers are the program's choice. Parks and streets whose trees are not on the map look empty. Switch **Trees and bridges** off on the right to hide all of them.
+
+Roofs carry the chosen map or satellite photo; walls get windows and storeys. The program chooses the walls from the size and height of a building: they are not photos of it. Switch **Walls and roofs** off on the right for plain ones. Names and peaks appear nearest and largest first; those behind a mountain are left out.
 
 ![Haeundae in the evening](images/en/city.webp)
 
@@ -196,7 +200,7 @@ A right click on the map or in 3D offers what can be done there as a row of pict
 | GPX, KML, GeoJSON | yes | | tracks and points |
 | GeoTIFF, HGT, ASC | yes | | heights; GeoTIFF and ASC are also saved |
 | STL | | yes | a closed model for 3D printing, in millimetres |
-| GLB, OBJ | | yes | 3D models; GLB wears the map |
+| GLB, OBJ | | yes | 3D models; GLB wears the map. Bridges and masts are in it, trees are not |
 | PNG | | yes | the 3D view, the map, heights in 16 bit |
 | DXF, GeoJSON | | yes | contours |
 | CSV | | yes | a section |

@@ -62,10 +62,14 @@ impl Net {
     }
 
     pub fn get(&self, url: &str, keep: bool) -> Result<Vec<u8>, String> {
+        self.part(url, None, keep)
+    }
+    /// The same for a part of a large file: its first byte and how many.
+    pub fn part(&self, url: &str, part: Option<(u64, u64)>, keep: bool) -> Result<Vec<u8>, String> {
         if !(url.starts_with("https://") || url.starts_with("http://")) {
             return Err("the address starts with http:// or https://".into());
         }
-        let file = if keep { self.file(url) } else { None };
+        let file = if keep { self.file(&part.map_or_else(|| url.to_string(), |(a, n)| format!("{url}#{a}+{n}"))) } else { None };
         let had = file.as_ref().and_then(|f| Some((std::fs::metadata(f).ok()?.modified().ok()?, f)));
         if let Some((t, f)) = &had {
             if t.elapsed().unwrap_or_default() < FRESH {
@@ -74,7 +78,7 @@ impl Net {
                 }
             }
         }
-        let new = self.ask(url);
+        let new = self.ask(url, part);
         // No connection: an old tile is better than none.
         if let (Err(e), Some((_, f))) = (&new, &had) {
             if !e.starts_with("HTTP 4") {
@@ -90,11 +94,22 @@ impl Net {
         Ok(b)
     }
 
-    fn ask(&self, url: &str) -> Result<Vec<u8>, String> {
-        let mut r = self.agent.get(url).call().map_err(|e| match e {
+    fn ask(&self, url: &str, part: Option<(u64, u64)>) -> Result<Vec<u8>, String> {
+        let mut q = self.agent.get(url);
+        if let Some((a, n)) = part {
+            if n == 0 || n > MOST {
+                return Err("such a part is not fetched".into());
+            }
+            q = q.header("Range", format!("bytes={a}-{}", a.saturating_add(n - 1)));
+        }
+        let mut r = q.call().map_err(|e| match e {
             ureq::Error::StatusCode(c) => format!("HTTP {c}"),
             e => format!("cannot be reached: {e}"),
         })?;
+        // A service that knows no parts would send the whole file.
+        if part.is_some() && r.status().as_u16() != 206 {
+            return Err("the service sends no parts of files".into());
+        }
         r.body_mut().with_config().limit(MOST).read_to_vec().map_err(|e| format!("cannot be reached: {e}"))
     }
 
@@ -168,7 +183,7 @@ mod tests {
                 let t = String::from_utf8_lossy(&b[..k]).to_ascii_lowercase();
                 assert!(t.contains("user-agent: mygeography/"));
                 n.fetch_add(1, Ordering::SeqCst);
-                let _ = if t.starts_with("get /none") { s.write_all(b"HTTP/1.1 404 No\r\nContent-Length: 0\r\nConnection: close\r\n\r\n") } else { s.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 4\r\nConnection: close\r\n\r\ntile") };
+                let _ = if t.contains("range: bytes=5-7") { s.write_all(b"HTTP/1.1 206 Part\r\nContent-Length: 3\r\nConnection: close\r\n\r\nile") } else if t.starts_with("get /none") { s.write_all(b"HTTP/1.1 404 No\r\nContent-Length: 0\r\nConnection: close\r\n\r\n") } else { s.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 4\r\nConnection: close\r\n\r\ntile") };
             }
         });
         let d = tempfile::tempdir().unwrap();
@@ -184,6 +199,12 @@ mod tests {
         assert!(net.get("file:///c:/x", true).is_err());
         let i = net.info();
         assert!(i.files == 1 && i.bytes == 4);
+        // Parts of a file are kept each for itself; a service that sends all of it is refused.
+        for _ in 0..2 {
+            assert_eq!(net.part(&url, Some((5, 3)), true).unwrap(), b"ile");
+        }
+        assert_eq!((asked.load(Ordering::SeqCst), net.info().files), (4, 2));
+        assert!(net.part(&url, Some((0, 2)), true).is_err() && net.part(&url, Some((0, 0)), true).is_err());
         net.clear().unwrap();
         assert_eq!(net.info().files, 0);
     }

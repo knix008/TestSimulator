@@ -91,6 +91,9 @@ fn text(b: &[u8]) -> String {
     String::from_utf8_lossy(b).into_owned()
 }
 
+/// Long words nobody asks for; a city has ten thousands of them.
+const LONG: [&str; 4] = ["sources", "names", "@geometry_source", "@height_source"];
+
 /// The features of the wanted layers.
 pub fn read(bytes: &[u8], wanted: &[&str]) -> R<Vec<(String, Feature)>> {
     let mut out = vec![];
@@ -139,7 +142,7 @@ pub fn read(bytes: &[u8], wanted: &[&str]) -> R<Vec<(String, Feature)>> {
                     _ => {}
                 }
             }
-            let words = tags.chunks_exact(2).filter_map(|t| Some((keys.get(t[0] as usize)?.clone(), values.get(t[1] as usize)?.clone()))).collect();
+            let words = tags.chunks_exact(2).filter(|t| !keys.get(t[0] as usize).is_some_and(|k| LONG.contains(&k.as_str()))).filter_map(|t| Some((keys.get(t[0] as usize)?.clone(), values.get(t[1] as usize)?.clone()))).collect();
             let (mut parts, mut at, mut i): (Vec<Vec<[f64; 2]>>, _, _) = (vec![], [0i64, 0], 0);
             while i < geo.len() {
                 let (what, n) = (geo[i] & 7, geo[i] >> 3);

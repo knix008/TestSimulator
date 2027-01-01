@@ -10,6 +10,14 @@ const checks = {
     must(app.v3.painter.hasMap && app.scene.cloth.width > 500, 'no map'); must(app.scene.houses > 100, `${app.scene.houses} houses`); must(app.v3.names.length && app.v3.names[0].say === '시험마을', 'no names');
     must(app.v3.painter.g.getError() === 0, 'a WebGL error');
   },
+  'every building has its roof and its parts': async () => {
+    const t = app.scene.told; must(t.measured > 50 && t.storeys > 10 && t.guessed > 10, JSON.stringify(t)); must(app.scene.houses > t.measured + t.storeys + t.guessed, 'no parts');
+    must(app.log.some((l) => /건물 .*채|buildings:/.test(JSON.stringify(l))), 'nobody is told how the heights were found');
+  },
+  'trees, bridges, walls and masts stand on it': async () => {
+    const t = app.scene.stand; must(t.trees > 100 && t.bridges && t.walls && t.masts && app.v3.painter.treeN === t.trees, JSON.stringify(t)); app.v3.frame(); must(app.v3.painter.g.getError() === 0, 'a WebGL error');
+    press('[data-doc="look.things"]'); await until(() => app.scene.stand.trees === 0 && !app.v3.painter.treeN, 'they stay'); must(app.scene.houses > 100, 'the houses went too'); key('z', { ctrlKey: true }); await until(() => app.scene.stand.trees > 100, 'they do not come back');
+  },
   'the picture shows the land': async () => {
     const c = await app.v3.picture(600, false); const g = c.getContext('2d'); const d = g.getImageData(0, 0, c.width, c.height).data; const seen = new Set(); for (let i = 0; i < d.length; i += 400) seen.add((d[i] >> 4) << 8 | (d[i + 1] >> 4) << 4 | d[i + 2] >> 4); must(seen.size > 25, `only ${seen.size} colours`);
   },

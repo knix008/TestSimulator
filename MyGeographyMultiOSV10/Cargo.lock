@@ -1010,6 +1010,7 @@ name = "geocore"
 version = "1.0.0"
 dependencies = [
  "earcutr",
+ "flate2",
  "image",
  "roxmltree",
  "serde_json",

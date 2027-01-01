@@ -1,5 +1,5 @@
 // Everything that comes from elsewhere: tiles, names, addresses. A few at a time, and each once.
-import { ask } from './engine.js';
+import { ask, full } from './engine.js';
 import { desktop, invoke } from './desktop.js';
 
 /** Tests put a server of their own here; then nothing leaves the computer. */
@@ -11,19 +11,21 @@ const next = () => { while (busy < MOST && waiting.length) { const w = waiting.p
 const stopped = () => new DOMException('stopped', 'AbortError');
 const turn = (signal) => new Promise((yes, no) => { waiting.push({ go: yes, no, signal }); next(); });
 
-/** The bytes of an address. Throws `HTTP 404` and the like. */
-export async function bytes(url, { signal, keep = true } = {}) {
+/** The bytes of an address; `part`: only [first, how many]. Throws `HTTP 404` and the like. */
+export async function bytes(url, { signal, keep = true, part = null } = {}) {
   await turn(signal);
   try {
     if (desktop && !fake()) {
-      const b = new Uint8Array(await invoke('fetch_bytes', { url, keep }));
+      const b = new Uint8Array(await invoke('fetch_bytes', { url, keep, part }));
       if (signal?.aborted) throw stopped();
       return b;
     }
     // A service that never answers must not hold up the others.
     const late = AbortSignal.timeout(25000);
-    const r = await fetch(url, { signal: signal ? AbortSignal.any([signal, late]) : late, referrerPolicy: 'strict-origin-when-cross-origin' });
+    const r = await fetch(url, { signal: signal ? AbortSignal.any([signal, late]) : late, referrerPolicy: 'strict-origin-when-cross-origin', ...(part ? { headers: { Range: `bytes=${part[0]}-${part[0] + part[1] - 1}` } } : {}) });
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    // Without parts the whole file would come, and it is larger than a disk.
+    if (part && r.status !== 206) { r.body?.cancel(); throw new Error('the service sends no parts of files'); }
     return new Uint8Array(await r.arrayBuffer());
   } finally { busy--; next(); }
 }
@@ -50,6 +52,41 @@ export async function vectorSource(s) {
   if (fake()) return s;
   vector ??= json(s.url, { keep: false }).then((t) => ({ ...s, url: t.tiles[0], max: t.maxzoom ?? 14 }));
   try { return await vector; } catch (e) { vector = null; throw e; }
+}
+
+/** The buildings of the world are one file, trees and bridges another; of it only the table and the wanted tiles are fetched.
+ *  Each edition lasts two months, so the list is asked which one is the latest. */
+const archives = new Map();
+async function open(s) {
+  let why;
+  for (const keep of [true, false]) {
+    try {
+      const list = await json(s.url, { keep });
+      const all = (list.links ?? []).map((l) => /(\d{4}-\d\d-\d\d\.\d+)\/catalog\.json$/.exec(l.href)?.[1]).filter(Boolean).sort().reverse();
+      for (const version of new Set([list.latest, ...all].filter(Boolean))) {
+        const url = s.file.replace('{version}', version);
+        try { const b = await bytes(url, { part: [0, 16384], keep }); const r = full('archive', {}, b); return { ...r.ok, url, table: r.bytes, more: new Map() }; } catch (e) { why = e; }
+      }
+    } catch (e) { why = e; }
+  }
+  throw why ?? new Error('no edition of this map');
+}
+/** One tile of such a file; null: there is nothing. */
+export async function piece(s, z, x, y, { signal } = {}) {
+  if (fake()) return bytes(`${fake()}fake/${s.kind}/${z}/${x}/${y}`, { signal });
+  if (!archives.has(s.id)) archives.set(s.id, open(s));
+  let a; try { a = await archives.get(s.id); } catch (e) { archives.delete(s.id); throw e; }
+  let { table } = a;
+  for (let i = 0; i < 4; i++) {
+    const at = ask('archive-find', { z, x, y }, table);
+    if (at.tile) return bytes(a.url, { part: [a.tiles + at.tile[0], at.tile[1]], signal });
+    if (!at.table) return null;
+    // Neighbours share a table. It is fetched for all of them, so no one of them may stop it.
+    const [k, n] = at.table;
+    if (!a.more.has(k)) { const t = bytes(a.url, { part: [a.leaves + k, n] }).then((b) => full('archive-table', {}, b).bytes); a.more.set(k, t); t.catch(() => a.more.delete(k)); }
+    table = await a.more.get(k);
+  }
+  throw new Error('the table of this map is broken');
 }
 
 /** Places by name, or what stands at coordinates: [{ name, more, lon, lat, size }]. */

@@ -64,6 +64,43 @@ fn fake(path: &str) -> Option<Vec<u8>> {
             }
             mvt::write(&list)
         }
+        // Houses with roofs, one of parts, one without a height, on other places than the plain ones.
+        "buildings" => {
+            let text = |t: &str| mvt::V::Text(t.into());
+            let mut list = vec![];
+            for i in 0..36 {
+                let (a, b) = (0.1 + 0.14 * f64::from(i % 6), 0.1 + 0.14 * f64::from(i / 6));
+                let ring = |w: f64, d: f64| vec![vec![[a, b], [a + w, b], [a + w, b + d], [a, b + d]]];
+                let id = format!("{x}-{y}-{i}");
+                let high = mvt::V::Number(f64::from(10 + i * 3));
+                let roof = ["gabled", "hipped", "pyramidal", "dome", "mansard", "flat"][i as usize % 6];
+                match i % 7 {
+                    0 => list.push(("building", 3, vec![("id", text(&id))], ring(0.006, 0.005))),
+                    1 => {
+                        list.push(("building", 3, vec![("id", text(&id)), ("has_parts", mvt::V::Bool(true)), ("height", high.clone())], ring(0.03, 0.02)));
+                        list.push(("building_part", 3, vec![("id", text(&format!("{id}a"))), ("building_id", text(&id)), ("height", mvt::V::Number(8.0))], ring(0.03, 0.02)));
+                        list.push(("building_part", 3, vec![("id", text(&format!("{id}b"))), ("building_id", text(&id)), ("min_height", mvt::V::Number(8.0)), ("height", high)], ring(0.012, 0.012)));
+                    }
+                    2 => list.push(("building", 3, vec![("id", text(&id)), ("num_floors", mvt::V::Number(f64::from(3 + i)))], ring(0.03, 0.02))),
+                    _ => list.push(("building", 3, vec![("id", text(&id)), ("height", high), ("roof_shape", text(roof))], ring(0.03, 0.02))),
+                }
+            }
+            if z == 14 { mvt::write(&list) } else { return None }
+        }
+        // Trees, a row of them, a wood, a bridge, a wall, a mast and wires.
+        "things" => {
+            let text = |t: &str| mvt::V::Text(t.into());
+            let of = |class: &str, tags: &str| vec![("id", text(&format!("{x}-{y}-{class}"))), ("class", text(class)), ("source_tags", text(tags))];
+            let mut list = vec![];
+            for i in 0..20 { list.push(("land", 1, of("tree", "{\"height\":\"12\"}"), vec![vec![[0.05 + 0.04 * f64::from(i), 0.07]]])); }
+            list.push(("land", 2, of("tree_row", "{}"), vec![vec![[0.05, 0.9], [0.3, 0.9]]]));
+            list.push(("land", 3, of("wood", "{}"), vec![vec![[0.5, 0.86], [0.6, 0.86], [0.6, 0.95], [0.5, 0.95]]]));
+            list.push(("infrastructure", 2, of("bridge", "{\"highway\":\"primary\",\"lanes\":\"4\"}"), vec![vec![[0.3, 0.45], [0.4, 0.47]]]));
+            list.push(("infrastructure", 2, of("city_wall", "{}"), vec![vec![[0.7, 0.45], [0.8, 0.5]]]));
+            list.push(("infrastructure", 1, of("power_tower", "{}"), vec![vec![[0.45, 0.3]]]));
+            list.push(("infrastructure", 2, of("power_line", "{}"), vec![vec![[0.45, 0.3], [0.55, 0.3]]]));
+            if z == 13 { mvt::write(&list) } else { return None }
+        }
         _ => return None,
     })
 }

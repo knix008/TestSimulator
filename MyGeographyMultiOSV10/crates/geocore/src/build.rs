@@ -50,7 +50,7 @@ pub fn houses(g: &Grid, list: &Value) -> Vec<House> {
             continue;
         }
         let from = n(b, "from", 0.0, 0.0, 3000.0);
-        out.push(House { rings, height: from + h, from, colour: b["color"].as_str().and_then(colour), taper: n(b, "taper", 1.0, 0.02, 2.0), middle: Some(at), plain: false });
+        out.push(House { rings, height: from + h, from, colour: b["color"].as_str().and_then(colour), taper: n(b, "taper", 1.0, 0.02, 2.0), middle: Some(at), plain: false, ..House::default() });
     }
     out
 }
@@ -61,11 +61,14 @@ pub fn within(r: &[[f64; 2]], p: [f64; 2]) -> bool {
 /// Houses of the map make room for the new ones.
 pub fn clear(list: &mut Vec<House>) {
     let (own, mut real): (Vec<House>, Vec<House>) = std::mem::take(list).into_iter().partition(|h| h.middle.is_some());
-    real.retain(|h| {
+    let meets = |h: &House| {
         let r = &h.rings[0];
         let m = r.iter().fold([0.0, 0.0], |a, p| [a[0] + p[0] / r.len() as f64, a[1] + p[1] / r.len() as f64]);
-        !own.iter().filter(|o| o.from < 1.0).any(|o| within(&o.rings[0], m) || o.middle.is_some_and(|c| within(r, c)) || r.iter().any(|p| within(&o.rings[0], *p)))
-    });
+        own.iter().filter(|o| o.from < 1.0).any(|o| within(&o.rings[0], m) || o.middle.is_some_and(|c| within(r, c)) || r.iter().any(|p| within(&o.rings[0], *p)))
+    };
+    // A building goes with all its parts.
+    let gone: std::collections::HashSet<u64> = real.iter().filter(|h| h.group != 0 && meets(h)).map(|h| h.group).collect();
+    real.retain(|h| !gone.contains(&h.group) && !meets(h));
     real.extend(own);
     *list = real;
 }
@@ -169,7 +172,7 @@ mod tests {
         // The upper part begins where the lower one ends.
         let foot = v.chunks(WIDE).filter(|c| c[0].abs() < 21.0 && c[1].abs() < 21.0).map(|c| c[2] + c[3]).fold(f32::MAX, f32::min);
         assert!((foot - 150.0).abs() < 0.5, "{foot}");
-        let t = tops(&g, &l);
+        let (t, _) = tops(&g, &l);
         let (mid, side) = (t[100 * 201 + 100], t[100 * 201 + 101]);
         assert!(mid > 240.0 && side < mid - 20.0, "{mid} {side}");
     }
@@ -177,7 +180,7 @@ mod tests {
     fn what_stood_there_gives_way() {
         let g = flat();
         let mut l = houses(&g, &json!([{ "lon": 127.0, "lat": 37.5, "w": 100, "d": 100, "h": 50 }]));
-        let real = |x: f64| House { rings: vec![vec![[x, 0.0], [x, 10.0], [x + 10.0, 10.0], [x + 10.0, 0.0]]], height: 9.0, from: 0.0, colour: None, taper: 1.0, middle: None, plain: false };
+        let real = |x: f64| House { rings: vec![vec![[x, 0.0], [x, 10.0], [x + 10.0, 10.0], [x + 10.0, 0.0]]], height: 9.0, from: 0.0, colour: None, taper: 1.0, middle: None, plain: false, ..House::default() };
         l.extend([real(20.0), real(45.0), real(70.0)]);
         clear(&mut l);
         assert_eq!(l.len(), 2);

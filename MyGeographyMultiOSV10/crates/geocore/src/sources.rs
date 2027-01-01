@@ -54,14 +54,14 @@ mod tests {
             }
             assert!(s["max"].as_u64().is_some());
             assert!(t("url").starts_with("https://"));
-            if t("kind") != "vector" {
+            if !["vector", "buildings", "things"].contains(&t("kind")) {
                 check(t("url")).unwrap();
             }
             assert_eq!(t("url").contains("{key}"), !t("key").is_empty(), "{}", t("id"));
             assert_eq!(t("kind") == "height", crate::dem::Code::named(t("code")).is_ok(), "{}", t("id"));
         }
         let many = |k: &str| all.iter().filter(|s| s["kind"] == k).count();
-        assert!(many("map") >= 20 && many("height") >= 5 && many("overlay") >= 5 && many("vector") == 1);
+        assert!(many("map") >= 20 && many("height") >= 5 && many("overlay") >= 5 && many("vector") == 1 && many("buildings") == 1 && many("things") == 1);
     }
     #[test]
     fn addresses() {

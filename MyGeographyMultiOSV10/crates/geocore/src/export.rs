@@ -57,7 +57,7 @@ pub fn stl(g: &Grid, tops: &[f32], width: f64, base: f64, exaggerate: f64, most:
 }
 
 /// The land with its picture, and the houses, as one GLB. Metres, y upwards, as the format wants.
-pub fn glb(g: &Grid, houses: &[House], exaggerate: f64, most: usize, picture: &[u8]) -> R<Vec<u8>> {
+pub fn glb(g: &Grid, houses: &[House], more: (&[f32], &[u32]), exaggerate: f64, most: usize, picture: &[u8]) -> R<Vec<u8>> {
     let t = thin(g, &g.z, most);
     let (nx, ny) = (t.nx, t.ny);
     let low = t.range()[0];
@@ -108,15 +108,18 @@ pub fn glb(g: &Grid, houses: &[House], exaggerate: f64, most: usize, picture: &[
         accessors.len() - 1
     };
     let (p, n, u) = (floats(&mut bin, &mut view, &pos, 3), floats(&mut bin, &mut view, &nor, 3), floats(&mut bin, &mut view, &uv, 2));
-    let mut town = None;
-    if !houses.is_empty() {
-        let (v, tri) = buildings::mesh(g, houses);
+    let mut town = vec![];
+    let built = if houses.is_empty() { (vec![], vec![]) } else { buildings::mesh(g, houses) };
+    for (name, v, tri) in [("buildings", &built.0[..], &built.1[..]), ("things", more.0, more.1)] {
+        if tri.is_empty() {
+            continue;
+        }
         let (mut hp, mut hn) = (vec![], vec![]);
         for c in v.chunks(buildings::WIDE) {
             hp.extend([c[0], (c[2] - low) * e + c[3], -c[1]]);
-            hn.extend(if c[4] == 0.0 && c[5] == 0.0 { [0.0, 1.0, 0.0] } else { [c[4], 0.0, -c[5]] });
+            hn.extend(if c[4] == 0.0 && c[5] == 0.0 { [0.0, 1.0, 0.0] } else { [c[4], (1.0 - c[4] * c[4] - c[5] * c[5]).max(0.0).sqrt(), -c[5]] });
         }
-        town = Some((floats(&mut bin, &mut view, &hp, 3), floats(&mut bin, &mut view, &hn, 3), tri));
+        town.push((name, floats(&mut bin, &mut view, &hp, 3), floats(&mut bin, &mut view, &hn, 3), tri));
     }
     let mut whole = |bin: &mut Vec<u8>, view: &mut dyn FnMut(&mut Vec<u8>, &[u8], Option<u32>) -> usize, v: &[u32]| {
         let b = view(bin, &v.iter().flat_map(|i| i.to_le_bytes()).collect::<Vec<u8>>(), Some(34963));
@@ -126,10 +129,10 @@ pub fn glb(g: &Grid, houses: &[House], exaggerate: f64, most: usize, picture: &[
     let i = whole(&mut bin, &mut view, &idx);
     meshes.push(json!({ "name": "land", "primitives": [{ "attributes": { "POSITION": p, "NORMAL": n, "TEXCOORD_0": u }, "indices": i, "material": 0 }] }));
     nodes.push(json!({ "mesh": 0, "name": "land" }));
-    if let Some((hp, hn, tri)) = town {
-        let i = whole(&mut bin, &mut view, &tri);
-        meshes.push(json!({ "name": "buildings", "primitives": [{ "attributes": { "POSITION": hp, "NORMAL": hn }, "indices": i, "material": 1 }] }));
-        nodes.push(json!({ "mesh": 1, "name": "buildings" }));
+    for (name, hp, hn, tri) in town {
+        let i = whole(&mut bin, &mut view, tri);
+        nodes.push(json!({ "mesh": meshes.len(), "name": name }));
+        meshes.push(json!({ "name": name, "primitives": [{ "attributes": { "POSITION": hp, "NORMAL": hn }, "indices": i, "material": 1 }] }));
     }
     let mut land = json!({ "name": "land", "pbrMetallicRoughness": { "metallicFactor": 0.0, "roughnessFactor": 1.0 } });
     let mut all = json!({ "asset": { "version": "2.0", "generator": "MyGeography" }, "scene": 0, "scenes": [{ "nodes": (0..nodes.len()).collect::<Vec<_>>() }] });
@@ -163,7 +166,7 @@ pub fn glb(g: &Grid, houses: &[House], exaggerate: f64, most: usize, picture: &[
 }
 
 /// Plain triangles with picture coordinates: the oldest format every 3D program reads.
-pub fn obj(g: &Grid, houses: &[House], exaggerate: f64, most: usize) -> String {
+pub fn obj(g: &Grid, houses: &[House], more: (&[f32], &[u32]), exaggerate: f64, most: usize) -> String {
     let t = thin(g, &g.z, most);
     let low = t.range()[0];
     let e = exaggerate as f32;
@@ -185,16 +188,20 @@ pub fn obj(g: &Grid, houses: &[House], exaggerate: f64, most: usize) -> String {
             let _ = writeln!(s, "f {a}/{a} {0}/{0} {1}/{1} {2}/{2}", a + n, a + n + 1, a + 1);
         }
     }
-    if !houses.is_empty() {
-        let (v, tri) = buildings::mesh(g, houses);
-        let from = t.nx * t.ny + 1;
-        s.push_str("o buildings\n");
+    let built = if houses.is_empty() { (vec![], vec![]) } else { buildings::mesh(g, houses) };
+    let mut from = t.nx * t.ny + 1;
+    for (name, v, tri) in [("buildings", &built.0[..], &built.1[..]), ("things", more.0, more.1)] {
+        if tri.is_empty() {
+            continue;
+        }
+        let _ = writeln!(s, "o {name}");
         for c in v.chunks(buildings::WIDE) {
             let _ = writeln!(s, "v {:.2} {:.2} {:.2}", c[0], c[1], (c[2] - low) * e + c[3]);
         }
         for f in tri.chunks(3) {
             let _ = writeln!(s, "f {} {} {}", f[0] as usize + from, f[1] as usize + from, f[2] as usize + from);
         }
+        from += v.len() / buildings::WIDE;
     }
     s
 }
@@ -323,8 +330,8 @@ mod tests {
     #[test]
     fn a_glb_is_well_formed() {
         let g = land();
-        let h = House { rings: vec![vec![[0.0, 0.0], [0.0, 30.0], [40.0, 30.0], [40.0, 0.0]]], height: 20.0, from: 0.0, colour: None, taper: 1.0, middle: None, plain: false };
-        let b = glb(&g, &[h], 1.0, 64, &[0xFF, 0xD8, 1, 2, 3]).unwrap();
+        let h = House { rings: vec![vec![[0.0, 0.0], [0.0, 30.0], [40.0, 30.0], [40.0, 0.0]]], height: 20.0, from: 0.0, colour: None, taper: 1.0, middle: None, plain: false, ..House::default() };
+        let b = glb(&g, &[h], (&[], &[]), 1.0, 64, &[0xFF, 0xD8, 1, 2, 3]).unwrap();
         let n = |at: usize| u32::from_le_bytes(b[at..at + 4].try_into().unwrap()) as usize;
         assert_eq!((&b[..4], n(4), n(8)), (&b"glTF"[..], 2, b.len()));
         let v: Value = serde_json::from_slice(&b[20..20 + n(12)]).unwrap();
@@ -346,7 +353,7 @@ mod tests {
         assert!((j["features"][0]["geometry"]["coordinates"][0][0].as_f64().unwrap() - 138.73).abs() < 0.1);
         let p = image::load_from_memory(&png16(&g).unwrap()).unwrap().to_luma16();
         assert!(p.pixels().any(|p| p.0[0] == 0) && p.pixels().any(|p| p.0[0] == 65535));
-        let o = obj(&g, &[], 1.0, 64);
+        let o = obj(&g, &[], (&[], &[]), 1.0, 64);
         assert_eq!(o.lines().filter(|l| l.starts_with("v ")).count(), 65 * 49);
     }
 }

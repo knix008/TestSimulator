@@ -8,6 +8,8 @@ const spot = ([lon, lat], z) => { const n = 2 ** z, r = lat * Math.PI / 180; ret
 for (const s of ask('catalog')) {
   if (s.key) continue;
   checks[`${s.kind} ${s.id}`] = async () => {
+    if (s.kind === 'things') return must((await net.piece(s, 13, ...spot([129.128, 35.147], 13))).length > 50000, 'an empty tile');
+    if (s.kind === 'buildings') return must((await net.piece(s, 14, ...spot([127.035, 37.502], 14))).length > 50000, 'an empty tile');
     const source = s.kind === 'vector' ? await net.vectorSource(s) : s, z = Math.min(12, source.max);
     const tile = [z, ...spot(at(s), z)];
     if (s.kind === 'vector') return must((await net.tile(source, ...tile)).length > 200, 'an empty tile');

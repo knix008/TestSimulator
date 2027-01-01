@@ -6,7 +6,7 @@ use crate::dem::{self, Code, Mosaic};
 use crate::geo::{self, Region};
 use crate::import::{self, Own};
 use crate::raster::Grid;
-use crate::{ai, cityscape, contour, export, measure, shadow, sources, sun, synth, R};
+use crate::{ai, archive, cityscape, contour, export, measure, shadow, sources, sun, synth, things, town, R};
 use serde_json::{json, Value};
 
 #[derive(Default)]
@@ -15,11 +15,19 @@ pub struct App {
     grid: Option<Grid>,
     own: Vec<Own>,
     houses: Vec<House>,
+    /// Houses as the tiles have them, until all tiles are there.
+    raw: Vec<town::Raw>,
+    /// The same for trees, bridges and the rest.
+    things: Vec<things::Raw>,
     names: Vec<Value>,
     /// The picture of the ground under a made-up city.
     ground: Vec<u8>,
     /// The land with the houses on it; none: no houses.
     tops: Option<Vec<f32>>,
+    /// The same with trees and bridges, for the shadows alone.
+    shade: Option<Vec<f32>>,
+    /// Bridges, walls and masts as triangles, for files.
+    more: (Vec<f32>, Vec<u32>),
 }
 
 type Out = (Value, Vec<u8>);
@@ -69,9 +77,13 @@ impl App {
         self.grid = Some(g);
         self.mosaic = None;
         self.houses.clear();
+        self.raw.clear();
+        self.things.clear();
         self.names.clear();
         self.ground.clear();
         self.tops = None;
+        self.shade = None;
+        self.more = Default::default();
         Ok((head, b))
     }
 
@@ -91,6 +103,18 @@ impl App {
                 let r = q.region()?;
                 only(json!({ "bounds": r.bounds(), "scale": r.scale() }))
             }
+
+            // ── an archive of tiles: its table as bytes, and where in the file a tile lies
+            "archive" => {
+                let h = archive::head(data)?;
+                Ok((json!({ "leaves": h.leaves, "tiles": h.tiles, "max": h.max, "head": archive::HEAD }), h.table))
+            }
+            "archive-table" => Ok((json!(null), archive::unzip(data)?)),
+            "archive-find" => only(match archive::find(data, archive::number(q.n("z")? as u32, q.n("x")? as u64, q.n("y")? as u64))? {
+                archive::Place::Tile(at, long) => json!({ "tile": [at, long] }),
+                archive::Place::Table(at, long) => json!({ "table": [at, long] }),
+                archive::Place::None => json!({}),
+            }),
 
             // ── the sun
             "sun" => {
@@ -187,7 +211,7 @@ impl App {
             }
             "shadow" => {
                 let g = self.grid()?;
-                Ok((json!(null), floats(&shadow::depth(g, self.tops(g), q.n("azimuth")?, q.n("altitude")?))))
+                Ok((json!(null), floats(&shadow::depth(g, self.shade.as_deref().unwrap_or_else(|| self.tops(g)), q.n("azimuth")?, q.n("altitude")?))))
             }
             "hours" => {
                 let g = self.grid()?;
@@ -202,6 +226,10 @@ impl App {
             "tiles" => only(json!(dem::tiles(&q.region()?, q.n("z")? as u32))),
             "town" => {
                 self.houses.clear();
+                self.raw.clear();
+                self.things.clear();
+                self.shade = None;
+                self.more = Default::default();
                 self.names.clear();
                 self.tops = None;
                 self.houses = build::houses(self.grid.as_ref().ok_or("there is no land yet")?, &v["buildings"]);
@@ -211,8 +239,7 @@ impl App {
                 let g = self.grid.as_ref().ok_or("there is no land yet")?;
                 let (z, x, y) = (q.n("z")? as u32, q.n("x")? as i64, q.n("y")? as i64);
                 if v["houses"] == true {
-                    let h = buildings::houses(g, z, x, y, data)?;
-                    self.houses.extend(h);
+                    self.raw.extend(town::plain(g, z, x, y, data)?);
                 }
                 if v["names"] == true {
                     let l = buildings::names(g, z, x, y, data)?;
@@ -220,18 +247,48 @@ impl App {
                 }
                 only(json!(true))
             }
+            "buildings" => {
+                let g = self.grid.as_ref().ok_or("there is no land yet")?;
+                self.raw.extend(town::described(g, q.n("z")? as u32, q.n("x")? as i64, q.n("y")? as i64, data)?);
+                only(json!(true))
+            }
+            "things" => {
+                let g = self.grid.as_ref().ok_or("there is no land yet")?;
+                self.things.extend(things::read(g, q.n("z")? as u32, q.n("x")? as i64, q.n("y")? as i64, data)?);
+                only(json!(true))
+            }
             "built" => {
                 let g = self.grid.as_ref().ok_or("there is no land yet")?;
+                let (real, told) = town::build(g, std::mem::take(&mut self.raw));
+                self.houses.extend(real);
                 build::clear(&mut self.houses);
                 self.names.sort_by(|a, b| a["rank"].as_f64().unwrap_or(99.0).total_cmp(&b["rank"].as_f64().unwrap_or(99.0)));
                 let mut seen = std::collections::HashSet::new();
                 self.names.retain(|n| seen.insert((n["name"].to_string(), n["what"].to_string())));
-                self.tops = (!self.houses.is_empty()).then(|| buildings::tops(g, &self.houses));
-                let (v, t) = buildings::mesh(g, &self.houses);
+                let clear = things::clear(g, &self.things, &mut self.houses);
+                let (tops, mut lower) = if self.houses.is_empty() { (None, vec![]) } else { let (t, l) = buildings::tops(g, &self.houses); (Some(t), l) };
+                self.tops = tops;
+                let (mut v, mut t) = buildings::mesh(g, &self.houses);
+                let more = things::build(clear.as_ref().map_or(g, |c| &c.0), std::mem::take(&mut self.things), &self.houses, self.tops.as_deref().unwrap_or(&g.z));
+                lower.extend(clear.into_iter().flat_map(|c| c.1));
+                let first = (v.len() / buildings::WIDE) as u32;
+                v.extend(&more.v);
+                t.extend(more.t.iter().map(|i| i + first));
+                if !more.tops.is_empty() {
+                    let mut shade = self.tops(g).to_vec();
+                    for (k, z) in &more.tops { shade[*k] = shade[*k].max(*z) }
+                    self.shade = Some(shade);
+                }
+                let (trees, told2) = (more.trees.len(), things::told(&more));
+                let leaves = floats(&more.trees);
+                self.more = (more.v, more.t);
                 let mut b = floats(&v);
                 b.extend(words(&t));
+                b.extend(lower.iter().flat_map(|(k, _)| k.to_le_bytes()));
+                b.extend(lower.iter().flat_map(|(_, z)| z.to_le_bytes()));
+                b.extend(leaves);
                 let tall = self.houses.iter().map(|h| h.height).fold(0.0, f64::max);
-                Ok((json!({ "houses": self.houses.len(), "tall": tall, "numbers": v.len(), "corners": t.len(), "names": self.names }), b))
+                Ok((json!({ "houses": self.houses.len(), "tall": tall, "told": { "measured": told.measured, "storeys": told.storeys, "guessed": told.guessed }, "numbers": v.len(), "corners": t.len(), "lower": lower.len(), "trees": trees, "things": told2, "names": self.names }), b))
             }
 
             // ── lines and measures
@@ -272,11 +329,12 @@ impl App {
                 let (most, up) = (q.or("most", 512.0) as usize, q.or("up", 1.0).clamp(0.1, 20.0));
                 let none: &[House] = &[];
                 let houses = if v["houses"] == false { none } else { &self.houses };
+                let more = if v["houses"] == false { (&[][..], &[][..]) } else { (&self.more.0[..], &self.more.1[..]) };
                 let lines = || contour::lines(g, q.or("step", contour::step(g)).max(0.1), 1);
                 let b = match q.t("format") {
                     "stl" => export::stl(g, if houses.is_empty() { &g.z } else { self.tops(g) }, q.or("width", 150.0).clamp(10.0, 2000.0), q.or("base", 4.0).clamp(0.4, 200.0), up, most),
-                    "glb" => export::glb(g, houses, up, most, data)?,
-                    "obj" => export::obj(g, houses, up, most).into_bytes(),
+                    "glb" => export::glb(g, houses, more, up, most, data)?,
+                    "obj" => export::obj(g, houses, more, up, most).into_bytes(),
                     "png16" => export::png16(g)?,
                     "tif" => export::geotiff(g)?,
                     "asc" => export::asc(g).into_bytes(),

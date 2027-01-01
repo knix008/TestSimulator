@@ -21,7 +21,10 @@ One engine in Rust, one page, two shells around it. The engine knows nothing of 
 | `raster.rs` | the grid: sampling, slopes |
 | `sun.rs` | where the sun stands, sunrise, sunset, twilight, energy under a clear sky |
 | `shadow.rs` | shadow depth, light of the open sky, hours of sun |
-| `mvt.rs`, `buildings.rs` | vector tiles → houses and names |
+| `archive.rs` | one large file of tiles: where in it a tile lies |
+| `mvt.rs`, `town.rs` | vector tiles → houses: which parts belong together, heights that are missing, usual roofs |
+| `roofs.rs`, `buildings.rs` | the shapes of roofs, the triangles of houses, names |
+| `things.rs` | trees, bridges, walls, masts and wires |
 | `build.rs` | buildings and land of the user's own; they join the houses and the grid before light and shadow |
 | `ai.rs` | the form an AI fills in, what it is told, the check of its answer, and the rules that stand in without one |
 | `tell.rs` | tells the page how far a long calculation has come |
@@ -57,6 +60,10 @@ There is no bundler: the browser loads the modules as they are.
 A land appears in steps: heights, then light, then a coarse map, then the fine map and the houses side by side. Every step asks whether its turn is still the latest, so a new area stops the old one.
 
 **No stand-still.** The land is drawn as equal squares from one small index list, and a city goes to the graphics card in pieces of 6 MB, some with each picture, while the houses from before still stand. Scales along the edges never have more steps than fit the view, however close a corner comes to the eye.
+
+**Houses** come from a file of the whole world, of which only the table and the wanted tiles are fetched. Each edition is kept for two months, so a list is asked for the latest. A tile that fails is made up from the plain houses of the names' service.
+
+**Bridges** are a web of points joined where the ends of lines meet. Where the web ends it lies on the ground; in between it rises by 5.5 % at most to clear what is below, and high pylons lift it further. Pylons are taken out of the houses, and a lump in the heights that stands alone beside one is levelled for the picture. **Trees** are one small shape drawn many times; 90,000 at most, and woods too large for that keep their photo.
 
 **Walls** are drawn by the fragment shader from where a point lies on its wall and the kind, age and tint of the house; nothing is fetched. They fade to one colour where a window is smaller than a pixel. Roofs take the photo of the map from above.
 

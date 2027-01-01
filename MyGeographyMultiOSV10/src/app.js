@@ -65,7 +65,7 @@ class App {
     for (const v of [this.v3, this.flat]) if (v) { v.ink = null; v.draw(); }
   }
   mine() { this.sources = [...this.catalog, ...this.s.own]; if (this.doc) { this.flat?.setSources(this.layers()); this.leftPanel(); } }
-  source(id) { return this.sources.find((x) => x.id === id) ?? (id === 'vector' ? null : this.sources.find((x) => x.kind === 'map')); }
+  source(id) { return this.sources.find((x) => x.id === id) ?? (['vector', 'buildings', 'things'].includes(id) ? null : this.sources.find((x) => x.kind === 'map')); }
   layers() { return [this.source(this.doc.map), ...this.doc.overlays.map((o) => this.source(o))].filter(Boolean); }
   /** The AI in use; none: the built-in rules. */
   get model() { return this.s.models.find((m) => m.id === this.s.model && ready(m)) ?? null; }
@@ -175,7 +175,7 @@ class App {
     if (other('look')) {
       this.dress();
       const on = (k) => d.look[k] && !was.look[k];
-      if (!moved && !this.stale && (on('town') && !this.scene.houses || was.look.town !== d.look.town && this.scene.houses || on('names') && !this.scene.rawNames?.length)) this.towns();
+      if (!moved && !this.stale && (on('town') && !this.scene.houses || was.look.town !== d.look.town && this.scene.houses || was.look.things !== d.look.things || on('names') && !this.scene.rawNames?.length)) this.towns();
       if (d.look.mode === 'heat' && !this.heat && !this.stale) this.hours();
     }
     if (other('shapes') || other('ways') || other('marks')) { for (const s of [...d.shapes, ...d.ways]) { const o = [...was.shapes, ...was.ways].find((x) => x.id === s.id); if (!o || ['points', 'eye', 'reach', 'level'].some((k) => JSON.stringify(o[k]) !== JSON.stringify(s[k]))) this.measure(s); } }
@@ -464,7 +464,7 @@ class App {
   /** Whose maps these are: their makers ask for it. */
   credits() {
     const by = (l) => [...new Set(l.filter(Boolean).map((s) => s.by).filter(Boolean))].join(' · ');
-    const flat = by(this.layers()); const three = by([...this.layers(), this.source(this.doc.height), this.doc.look.town || this.doc.look.names ? this.source('vector') : null]);
+    const flat = by(this.layers()); const three = by([...this.layers(), this.source(this.doc.height), this.doc.look.town || this.doc.look.names ? this.source('vector') : null, this.doc.look.town ? this.source('buildings') : null, this.doc.look.things ? this.source('things') : null]);
     for (const [id, t] of [['flat', flat], ['three', three]]) { const p = $(`#${id} .credits`); if (p) { p.textContent = t; p.title = t; } }
   }
   /** Both views follow the settings and the look of the map. */
@@ -741,7 +741,7 @@ class App {
       case 'north': this.v3?.turnTo(0); break;
       case 'above': if (this.view === 'map') this.show('split'); this.v3?.turnTo(0, 90); break;
       case 'corner': if (this.view === 'map') this.show('split'); this.v3?.turnTo(20, 42); break;
-      case 'look': this.change((d) => { const { contours, town, names } = LOOKS; d.look = { ...LOOKS, contours, town, names }; }); break;
+      case 'look': this.change((d) => { d.look = { ...LOOKS }; }); break;
       case 'mode': this.change((d) => { d.look.mode = rest; }); if (this.view === 'map') this.show('split'); break;
       case 'basemap': showMenu(this.sources.filter((x) => x.kind === 'map' && (!x.key || this.keyFor(x)) && (!x.area || x.id === this.doc.map || (this.doc.region.lon >= x.area[0] && this.doc.region.lon <= x.area[2] && this.doc.region.lat >= x.area[1] && this.doc.region.lat <= x.area[3]))).map((x) => ({ icon: x.icon, label: nameOf(x), checked: x.id === this.doc.map, run: () => this.run(`map-${x.id}`) })), $('[data-act=basemap]')); break;
       case 'modes': showMenu(LOOK.map(([id, g, ko, en]) => ({ icon: g, label: L(ko, en), checked: this.doc.look.mode === id, run: () => this.run(`mode-${id}`) })), $('[data-act=modes]')); break;

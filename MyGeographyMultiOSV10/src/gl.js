@@ -139,18 +139,45 @@ vec3 pick(int kind, float r) {
 }
 void main() {
   float sun = 1.0 - smoothstep(-uSoft, uSoft, texture(uDark, vUv).r - vA);
-  bool roof = vN.z > 0.5; vec3 n = normalize(vN);
+  bool roof = vS.x < -0.5; vec3 n = normalize(vN); float top = vS.y;
+  // The inside of a parapet looks the other way; what hangs in the air is seen from below.
+  if (!roof && dot(n, uEye - vP) < 0.0) n.xy = -n.xy;
+  if (vS.x < -5.5) {
+    // Bridges, walls, masts: plain things; a deck wears the photo, a lamp burns at night.
+    if (vS.x > -6.5 && dot(n, uEye - vP) < 0.0) n = -n;
+    if (vS.x < -8.5) {
+      // A fence is mostly holes: bars close by, from afar a veil.
+      float w = max(fwidth(vU), 0.001), k = max(bars(vU / 0.16, 0.0, 0.2, w / 0.16), max(bars(vU / 2.5, 0.0, 0.03, w / 2.5), smoothstep(0.12, 0.08, abs(fract(vA / 1.3) - 0.5) * 1.3)));
+      if (k < fract(52.9829 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711, 0.00584)))) * 0.98 + 0.01) discard;
+    }
+    vec3 c = lin(vC); if (vS.x < -6.5 && vS.x > -7.5 && uPhoto > 0.5 && uSkin > 0.5) c = mix(c, lin(texture(uMap, vMap).rgb), 0.6);
+    c = lit(c, n, sun, 1.0); if (vS.x < -7.5 && vS.x > -8.5) c += vec3(1.0, 0.72, 0.38) * uNight * 2.0;
+    o = vec4(film(c, vP), 1.0); return;
+  }
   float own = mod(vS.z, 10.0); int kind = int(own); float r = fract(own) / 0.99;
   float open = roof ? 1.0 : 0.55 + 0.45 * clamp(vA / 25.0, 0.0, 1.0);
   if (uSkin < 0.5) { o = vec4(film(lit(lin(vC) * (roof ? 1.0 : 0.85), n, sun, open), vP), 1.0); return; }
   float grey0 = dot(vC, vec3(0.3, 0.6, 0.1)); vec3 wall = lin(vS.z > 19.5 ? vC : vS.z > 9.5 ? mix(vec3(grey0), vC, 0.55) : pick(kind, fract(r * 7.31)) * (0.92 + 0.14 * fract(r * 23.7)));
   if (kind == 6) { o = vec4(film(lit(wall, n, sun, open), vP), 1.0); return; }
   if (roof) {
+    int code = int(-vS.x + 0.5); bool own0 = code == 3 || code == 4, pitched = code == 2 || code == 4; float r1 = fract(r * 17.3);
+    if (code == 5) { o = vec4(film(lit(wall * 0.45, n, 0.0, 0.5), vP), 1.0); return; }
+    // Courses of tiles run across the slope.
+    float w = max(fwidth(vU), 0.001); float course = pitched ? 1.0 - 0.16 * bars(vU / 0.42, 0.0, 0.34, w / 0.42) : 1.0;
+    vec3 tile = vec3[6](vec3(.44, .24, .18), vec3(.30, .31, .34), vec3(.36, .27, .22), vec3(.25, .28, .33), vec3(.52, .32, .23), vec3(.38, .38, .38))[int(r1 * 6.0)];
+    if (own0 || kind == 6) { o = vec4(film(lit(lin(vC) * course, n, sun, open), vP), 1.0); return; }
     vec3 flatRoof = mix(lin(vec3(0.62, 0.61, 0.58)), wall, 0.35) * (0.8 + 0.3 * fract(r * 41.3));
-    vec3 c = uPhoto > 0.5 && vS.z < 19.5 ? lin(texture(uMap, vMap).rgb) * 1.12 + 0.01 : flatRoof;
+    if (pitched) flatRoof = lin(tile) * (0.85 + 0.3 * r);
+    vec3 c = flatRoof;
+    if (uPhoto > 0.5 && vS.z < 19.5) {
+      // From above a tower leans over its neighbours: its roof in the photo is somebody else's. Of it only the tone is taken.
+      vec3 tone = textureLod(uMap, vMap, 5.0).rgb; float lean = smoothstep(18.0, 50.0, top);
+      c = mix(lin(texture(uMap, vMap).rgb) * 1.12 + 0.01, mix(flatRoof, lin(tone), 0.35), lean);
+    }
+    c *= course * (1.0 + 0.05 * (hash(floor(vMap * 4096.0)) - 0.5));
     o = vec4(film(lit(c, n, sun, open), vP), 1.0); return;
   }
-  float len = vS.x, top = vS.y;
+  float len = vS.x;
   // Storeys and bays come out even on every wall.
   float high = kind == 5 ? 6.0 : kind == 2 ? 2.9 : kind > 2 ? 3.9 : 3.1; float broad = kind == 5 ? 7.0 : kind == 4 ? 1.7 : kind == 3 ? 2.9 : kind == 2 ? 3.6 : 3.0;
   float floors = max(1.0, floor(top / high + 0.5)), bays = max(1.0, floor(len / broad + 0.5));
@@ -175,7 +202,9 @@ void main() {
     c *= 1.0 - 0.16 * balcony; c = mix(c, c * 1.22, bars(y, 0.88, 1.0, wy) * balcony);
   } else if (kind == 5) { glass = bars(x, 0.10, 0.90, wx) * bars(y, 0.22, 0.48, wy); c *= 0.93 + 0.07 * bars(vU * 0.8, 0.0, 0.5, fwidth(vU) * 0.8); }
   else glass = bars(x, 0.30, 0.72, wx) * bars(y, 0.30, 0.74, wy);
+  // A gable above the eaves is plain.
   if (len < 1.5) glass = 0.0;
+  glass *= 1.0 - step(top + 0.02, vA);
   // Shop windows and entrances below; a border under the roof.
   glass = mix(glass, bars(x * 0.5, 0.06, 0.94, wx * 0.5) * step(2.5, len), ground);
   float rim = (1.0 - smoothstep(0.7, 1.1, top - vA)) * step(7.0, top); glass *= 1.0 - rim; c = mix(c, c * 1.12, rim);
@@ -194,6 +223,41 @@ void main() {
   pane += mix(vec3(1.0, 0.66, 0.30), vec3(0.98, 0.94, 0.86), kind > 2 ? 0.5 * a : 0.1 * a) * lamp * (0.45 + 0.4 * a);
   c = mix(c, pane, glass);
   o = vec4(film(c, vP), 1.0);
+}`;
+/** One tree for all: a trunk and a crown of six sides, drawn where each one stands. `a`: angle in
+ *  sixths, level (0…3 of the crown, 4 and 5 of the trunk). */
+const TREE = `#version 300 es
+precision highp float; layout(location=0) in vec2 a; layout(location=1) in vec4 b; layout(location=2) in vec3 c; uniform mat4 uM; uniform float uUp, uInv; uniform vec2 uHalf;
+out vec3 vP; out vec3 vN; out float vA; out vec2 vUv, vMap; flat out vec3 vT; out vec3 vL;
+void main() {
+  int l = int(a.y + 0.5), kind = int(c.y + 0.5); float w = (a.x + c.z * 6.0) * 1.0471976; vec2 d = vec2(cos(w), sin(w));
+  // How high and how wide each ring is: leaves, needles, a bush.
+  vec2 s = kind == 1 ? vec2[4](vec2(0.14, 0.0), vec2(0.17, 1.0), vec2(0.55, 0.52), vec2(1.0, 0.0))[min(l, 3)] : kind == 2 ? vec2[4](vec2(0.0, 0.6), vec2(0.35, 1.0), vec2(0.8, 0.75), vec2(1.0, 0.0))[min(l, 3)] : vec2[4](vec2(0.24, 0.15), vec2(0.45, 1.0), vec2(0.80, 0.78), vec2(1.0, 0.0))[min(l, 3)];
+  float r = c.x * s.y, z = b.w * s.x; vec3 n = normalize(vec3(d * (kind == 1 ? 1.0 : s.y + 0.1), kind == 1 ? 0.35 : float(l) * 1.1 - 1.5));
+  if (l > 3) { r = b.w * 0.022; z = l == 4 ? 0.0 : b.w * 0.34; n = vec3(d, 0.0); }
+  // No two crowns are the same.
+  else r *= 0.86 + 0.28 * fract(sin(a.x * 12.9 + a.y * 78.2 + c.z * 437.0) * 4375.5);
+  vL = vec3(d * r, z); vP = vec3((b.xy + d * r) * uInv, (b.z * uUp + z) * uInv); vN = n; vA = z; vT = vec3(l > 3 ? 3.0 : c.y, c.z, c.x);
+  vec2 p = b.xy * uInv; vUv = vec2(p.x / uHalf.x * 0.5 + 0.5, 0.5 - p.y / uHalf.y * 0.5); vMap = vUv;
+  gl_Position = uM * vec4(vP, 1.0);
+}`;
+const TREE_F = `#version 300 es
+precision highp float; precision highp int; precision highp sampler2D; in vec3 vP; in vec3 vN; in float vA; in vec2 vUv, vMap; flat in vec3 vT; in vec3 vL; out vec4 o;
+uniform sampler2D uDark, uMap; uniform float uSoft, uPhoto;
+${LIGHT}
+float hash(vec3 p) { p = fract(p * vec3(0.1031, 0.1097, 0.0973)); p += dot(p, p.yzx + 33.33); return fract((p.x + p.y) * p.z * 7.13); }
+float puff(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(hash(i), hash(i + vec3(1, 0, 0)), f.x), mix(hash(i + vec3(0, 1, 0)), hash(i + vec3(1, 1, 0)), f.x), f.y), mix(mix(hash(i + vec3(0, 0, 1)), hash(i + vec3(1, 0, 1)), f.x), mix(hash(i + vec3(0, 1, 1)), hash(i + vec3(1, 1, 1)), f.x), f.y), f.z); }
+void main() {
+  float sun = 1.0 - smoothstep(-uSoft, uSoft, texture(uDark, vUv).r - vA - 1.0);
+  vec3 n = normalize(vN); float r = vT.y;
+  if (vT.x > 2.5) { o = vec4(film(lit(vec3(0.085, 0.06, 0.04), n, sun * 0.6, 0.6), vP), 1.0); return; }
+  vec3 c = vT.x > 0.5 && vT.x < 1.5 ? mix(vec3(0.030, 0.075, 0.032), vec3(0.055, 0.105, 0.040), r) : mix(vec3(0.055, 0.125, 0.030), vec3(0.125, 0.185, 0.048), r);
+  // In the photo the trees have the green of their place and season.
+  if (uPhoto > 0.5) { vec3 t = pow(textureLod(uMap, vMap, 2.0).rgb, vec3(2.2)); float g = dot(t, vec3(0.3, 0.6, 0.1)); c = mix(c, t * 0.09 / max(g, 0.03), 0.3 * step(max(t.r, t.b) * 0.9, t.g)); }
+  // Clumps of leaves, as far as they are larger than a pixel.
+  vec3 q = vL * 1.6 + r * 91.0; float w = length(fwidth(vL)) * 1.6; float f = mix(puff(q), 0.5, smoothstep(0.5, 1.6, w)) * 0.65 + mix(puff(q * 2.7), 0.5, smoothstep(0.2, 0.6, w)) * 0.35;
+  n = normalize(n + (f - 0.5) * vec3(0.9, -0.7, 0.9)); c *= (0.45 + 1.1 * f) * (0.78 + 0.44 * fract(r * 57.3));
+  o = vec4(film(lit(c, n, sun * 0.85 + 0.0, 0.62 + 0.38 * clamp(n.z + 0.3, 0.0, 1.0)), vP), 1.0);
 }`;
 /** Lines of an even width on the screen: one box for each piece. */
 const LINE = `#version 300 es
@@ -269,7 +333,7 @@ export class Painter {
     this.smooth = Boolean(g.getExtension('OES_texture_float_linear'));
     this.fine = g.getExtension('EXT_texture_filter_anisotropic');
     this.most = g.getParameter(g.MAX_TEXTURE_SIZE);
-    this.p = { land: this.program(LAND.replace('PATCH_SIDE', PATCH), LAND_F), side: this.program(SIDE, SIDE_F), water: this.program(WATER, WATER_F), town: this.program(TOWN, TOWN_F), line: this.program(LINE, LINE_F), sky: this.program(SKY, SKY_F) };
+    this.p = { land: this.program(LAND.replace('PATCH_SIDE', PATCH), LAND_F), side: this.program(SIDE, SIDE_F), water: this.program(WATER, WATER_F), town: this.program(TOWN, TOWN_F), tree: this.program(TREE, TREE_F), line: this.program(LINE, LINE_F), sky: this.program(SKY, SKY_F) };
     this.t = {};
     this.empty = g.createVertexArray();
     this.lines = new Map();
@@ -310,13 +374,14 @@ export class Painter {
     this.put('ramp', 256, 4, this.g.RGBA8, this.g.RGBA, this.g.UNSIGNED_BYTE, d, this.g.LINEAR);
   }
 
+  heights(nx, ny, z) { const g = this.g; this.put('h', nx, ny, g.R32F, g.RED, g.FLOAT, z, this.smooth ? g.LINEAR : g.NEAREST); }
   /** A new land. `slopes`: rise to the east and to the north for each point. */
   land({ nx, ny, z, slopes, w, h }) {
     const g = this.g;
     this.n = [nx, ny];
     this.size = Math.max(w, h);
     this.half = [w / this.size / 2, h / this.size / 2];
-    this.put('h', nx, ny, g.R32F, g.RED, g.FLOAT, z, this.smooth ? g.LINEAR : g.NEAREST);
+    this.heights(nx, ny, z);
     this.put('grad', nx, ny, g.RG16F, g.RG, g.FLOAT, slopes, g.LINEAR);
     this.put('dark', nx, ny, g.R16F, g.RED, g.FLOAT, new Float32Array(nx * ny).fill(-100), g.LINEAR);
     this.put('sky', 1, 1, g.R8, g.RED, g.UNSIGNED_BYTE, new Uint8Array([255]), g.LINEAR);
@@ -346,7 +411,7 @@ export class Painter {
     for (const i of [0, 1, 2, 0, 2, 3]) sea.push(...q[i], 1, 0, 0, 1);
     for (let i = 0; i < 4; i++) { const [p, r] = [q[i], q[(i + 1) % 4]]; const n = [[0, -1], [1, 0], [0, 1], [-1, 0]][i]; for (const [v, t] of [[p, 1], [r, 1], [r, 0], [p, 1], [r, 0], [p, 0]]) sea.push(...v, t, ...n, 0); }
     this.seaN = this.buffer('sea', new Float32Array(sea), [3, 3]) / 6;
-    this.townN = 0;
+    this.townN = 0; this.treeN = 0;
   }
   /** Numbers for a vertex array, `parts` wide each. Answers how many there are. */
   buffer(name, data, parts, each = 0, index = null) {
@@ -400,6 +465,19 @@ export class Painter {
     if (this.townVao) g.deleteVertexArray(this.townVao);
     Object.assign(this, { townVao: vao, townBufs: made, townN: ix.length });
   }
+  /** Trees: seven numbers for each (things.rs). */
+  trees(v) {
+    const g = this.g; this.treeN = v.length / 7; if (!this.treeN) return;
+    this.treeVao ??= g.createVertexArray(); this.treeBufs ??= [g.createBuffer(), g.createBuffer()];
+    const ring = (i, l, m) => [i, l, i + 1, l, i + 1, m, i, l, i + 1, m, i, m]; const t = [];
+    for (let i = 0; i < 6; i++) { t.push(...ring(i, 0, 1), ...ring(i, 1, 2), i, 2, i + 1, 2, i, 3); if (i % 2) t.push(i - 1, 4, i + 1, 4, i + 1, 5, i - 1, 4, i + 1, 5, i - 1, 5); }
+    this.treeV = t.length / 2;
+    g.bindVertexArray(this.treeVao);
+    g.bindBuffer(g.ARRAY_BUFFER, this.treeBufs[0]); g.bufferData(g.ARRAY_BUFFER, new Float32Array(t), g.STATIC_DRAW); g.enableVertexAttribArray(0); g.vertexAttribPointer(0, 2, g.FLOAT, false, 8, 0);
+    g.bindBuffer(g.ARRAY_BUFFER, this.treeBufs[1]); g.bufferData(g.ARRAY_BUFFER, v, g.STATIC_DRAW);
+    for (const [i, n, at] of [[1, 4, 0], [2, 3, 16]]) { g.enableVertexAttribArray(i); g.vertexAttribPointer(i, n, g.FLOAT, false, 28, at); g.vertexAttribDivisor(i, 1); }
+    g.bindVertexArray(null);
+  }
   /** pieces: [x, y, z, x, y, z, r, g, b, a] in shares (z in metres unless `free`). */
   line(name, pieces, { wide = 3, free = false, over = false } = {}) {
     if (!pieces.length) { this.lines.delete(name); return; }
@@ -433,6 +511,7 @@ export class Painter {
       g.bindVertexArray(this.landVao); this.use(this.p.land, v); g.drawElementsInstanced(g.TRIANGLES, this.corners, g.UNSIGNED_SHORT, 0, this.patches);
       if (s.block) { g.bindVertexArray(this.sideVao); this.use(this.p.side, v); g.drawArrays(g.TRIANGLES, 0, this.sideN); }
       if (this.townN && s.town) { g.bindVertexArray(this.townVao); this.use(this.p.town, v); g.drawElements(g.TRIANGLES, this.townN, g.UNSIGNED_INT, 0); }
+      if (this.treeN && s.things) { g.bindVertexArray(this.treeVao); this.use(this.p.tree, v); g.drawArraysInstanced(g.TRIANGLES, 0, this.treeV, this.treeN); }
       g.enable(g.BLEND); g.blendFunc(g.SRC_ALPHA, g.ONE_MINUS_SRC_ALPHA);
       const stroke = (over) => { for (const [name, l] of this.lines) { if (l.over !== over) continue; if (over) g.disable(g.DEPTH_TEST); g.bindVertexArray(this[`line-${name}Vao`]); this.use(this.p.line, { ...v, uFree: l.free ? 1 : 0, uLift: l.free ? 0 : 0.0006, uWide: l.wide * s.ratio / 2 }); g.drawArraysInstanced(g.TRIANGLE_STRIP, 0, 4, l.n); g.enable(g.DEPTH_TEST); } };
       stroke(false);
