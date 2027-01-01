@@ -3,6 +3,7 @@
 // command has its own picture (test/icons.test.js checks that no two commands share one).
 import { EDITOR_ICONS } from './icons-editor.js';
 import { toneOf } from './icon-tones.js';
+import { fileTypeSvg } from './domain/filetypes.js';
 
 const base = {
   // ── generic (files, editing, panels, help, small glyphs)
@@ -16,6 +17,7 @@ const base = {
   exportFile: '<path d="M10 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h4"/><path d="M10 12h11M17 8l4 4-4 4"/>',
   exportImage: '<rect x="3" y="4" width="14" height="13" rx="2"/><circle cx="8" cy="9" r="1.6"/><path d="M17 13l-4-3-7 7"/><path d="M15 21h7M19 18l3 3-3 3"/>',
   csvFile: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M3 14h18M9 4v16M15 4v16"/>',
+  fileTypes: '<path d="M8 3h7l4 4v9a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/><path d="M4 7v13a1 1 0 0 0 1 1h10"/><path d="M10.5 10h5M10.5 13h3"/>',
   recent: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
   recentFolder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v2"/><path d="M3 7v10a2 2 0 0 0 2 2h5"/><circle cx="17" cy="16" r="4.5"/><path d="M17 14v2l1.3 1"/>',
   clearHistory: '<circle cx="11" cy="12" r="8"/><path d="M11 8v4l2.5 1.5"/><path d="M16 17l5 5M21 17l-5 5"/>',
@@ -422,7 +424,15 @@ export const hasIcon = (name) => Object.hasOwn(paths, name);
 /** The icon's first shape carries a light wash of its colour when it encloses something. */
 const hasWash = (body) => /^<(rect|circle|ellipse)\b(?![^>]*\bfill=)/.test(body) || /^<path d="[^"]*[zZ]\s*"(?![^>]*\bfill=)[^>]*\/>/.test(body);
 
+/** File types (domain/filetypes.js) have coloured pictures of their own: "type-python". */
+const typeUrls = new Map();
+function typeIcon(name, className) {
+  if (!typeUrls.has(name)) typeUrls.set(name, `data:image/svg+xml,${encodeURIComponent(fileTypeSvg(name.slice(5), { small: true }))}`);
+  return `<img class="${className} type-icon" data-icon="${name}" src="${typeUrls.get(name)}" alt="" draggable="false"/>`;
+}
+
 export function icon(name, className = 'icon') {
+  if (String(name).startsWith('type-')) return typeIcon(name, className);
   const known = Object.hasOwn(paths, name) ? name : 'dot';
   const body = paths[known];
   return `<svg class="${className}" data-icon="${known}" data-tone="${toneOf(known)}"${hasWash(body) ? ' data-wash=""' : ''} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;

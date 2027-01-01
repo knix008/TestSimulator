@@ -11,6 +11,12 @@
 !macroend
 
 !macro NSIS_HOOK_POSTINSTALL
+  ; The file types with their icons (src-tauri/src/filetypes.rs): the program writes them itself.
+  ${If} $LANGUAGE == 1042
+    ExecWait '"$INSTDIR\MyTextMaster.exe" --register-files ko'
+  ${Else}
+    ExecWait '"$INSTDIR\MyTextMaster.exe" --register-files en'
+  ${EndIf}
   ; 1042 = Korean (the installer's language selector)
   ${If} $LANGUAGE == 1042
     !insertmacro MTM_SHELL_ENTRY "*" "%1" "MyTextMaster로 편집"
@@ -24,6 +30,10 @@
 !macroend
 
 !macro NSIS_HOOK_PREUNINSTALL
+  ; (Not when a new version only replaces this one: the choices of the user stay.)
+  ${If} $UpdateMode <> 1
+    ExecWait '"$INSTDIR\MyTextMaster.exe" --unregister-files'
+  ${EndIf}
   DeleteRegKey HKCU "Software\Classes\*\shell\MyTextMaster"
   DeleteRegKey HKCU "Software\Classes\Directory\shell\MyTextMaster"
   DeleteRegKey HKCU "Software\Classes\Directory\Background\shell\MyTextMaster"

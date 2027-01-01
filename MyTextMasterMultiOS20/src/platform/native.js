@@ -145,6 +145,9 @@ export const startupFolder = () => (desktop ? invoke('startup_folder') : Promise
 /** The Windows Explorer menu entries: { available, enabled }. */
 export const shellMenuStatus = () => (desktop ? invoke('shell_menu_status') : Promise.resolve({ available: false, enabled: false }));
 export const setShellMenu = (enable, labels) => invoke('shell_menu_set', { enable, labels });
+/** The file types with their icons in Windows: { available, enabled, blocked }. */
+export const fileIconsStatus = () => (desktop ? invoke('file_icons_status') : Promise.resolve({ available: false, enabled: false, blocked: [] }));
+export const setFileIcons = (enable, korean) => invoke('file_icons_set', { enable, korean });
 export const appInfo = () => (desktop ? invoke('app_info') : Promise.resolve(null));
 export const openExternal = (target) => (desktop ? invoke('open_external', { target }) : Promise.resolve(globalThis.open(target, '_blank', 'noopener')));
 /** Lets the preview show pictures from the document's folder (asset protocol). */

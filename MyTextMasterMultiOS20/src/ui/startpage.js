@@ -10,7 +10,8 @@ import { t, getLanguage } from '../i18n.js';
 import { TEMPLATES } from '../domain/templates.js';
 import { SAMPLE_GROUPS, SAMPLES } from '../domain/samples.js';
 import { ANIMATION_KINDS } from './background.js';
-import { baseName, kindOf, KINDS } from '../domain/doctypes.js';
+import { baseName } from '../domain/doctypes.js';
+import { fileIcon } from '../domain/filetypes.js';
 import { ANIMATION_INTERVALS } from '../domain/settings.js';
 import { FIXED_CARDS } from './startlayout.js';
 import { switchFlag } from '../flags.js';
@@ -57,7 +58,7 @@ function recentBody(app, settings) {
   const recent = app.state.recent.slice(0, settings.startRecentCount);
   const dirs = app.state.recentDirs.slice(0, settings.startRecentCount);
   const recentHtml = recent.length ? recent.map((item) => `<div class="start-row" title="${escapeHtml(item.path)}">
-      <button class="start-link" data-start="open-recent" data-value="${escapeHtml(item.path)}">${icon(KINDS[kindOf(item.path)].icon)}<span class="name">${escapeHtml(baseName(item.path))}</span><span class="path">${escapeHtml(item.web ? t('recent.webFile') : item.path)}</span></button>
+      <button class="start-link" data-start="open-recent" data-value="${escapeHtml(item.path)}">${icon(fileIcon(item.path))}<span class="name">${escapeHtml(baseName(item.path))}</span><span class="path">${escapeHtml(item.web ? t('recent.webFile') : item.path)}</span></button>
       <button class="icon-button" data-start="remove-recent" data-value="${escapeHtml(item.path)}" title="${escapeHtml(t('recent.remove'))}" aria-label="${escapeHtml(t('recent.remove'))}">${icon('close')}</button>
     </div>`).join('') : `<div class="start-empty">${icon('info')}<span>${escapeHtml(t('recent.empty'))}</span></div>`;
   const dirsHtml = dirs.length ? dirs.map((item) => `<div class="start-row" title="${escapeHtml(item.path)}">

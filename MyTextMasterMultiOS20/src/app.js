@@ -16,6 +16,7 @@ import pluginGuideKo from '../doc/PluginGuide.md?raw';
 import pluginGuideEn from '../doc/PluginGuide.en.md?raw';
 import { renderLanguageEditor } from './ui/udleditor.js';
 import { runInWindow, useWindows } from './ui/winbridge.js';
+import { docIcon, fileIcon } from './domain/filetypes.js';
 import { codePoints, loadRecentEmoji, pushRecentEmoji } from './domain/emoji.js';
 import { loadRecentSymbols, pushRecentSymbol, clearRecentSymbols } from './domain/symbols.js';
 import { keyOf, sameKey as matches, loadShortcutOverrides, overridesOf, storeShortcutOverrides } from './domain/keys.js';
@@ -50,7 +51,7 @@ import { switchFlag } from './flags.js';
 import { t, getLanguage, setLanguage } from './i18n.js';
 import { applyFont, applyTheme, resolveTheme, themeName, randomThemeId, customFrom } from './themes.js';
 import { loadSettings, storeSettings, ANIMATIONS } from './domain/settings.js';
-import { KINDS, baseName, dirName, kindOf, untitledName, withExt, decodeText, encodeText, defaultExt, isTextKind, isViewerKind, formatSize } from './domain/doctypes.js';
+import { KINDS, baseName, dirName, extOf, kindOf, untitledName, withExt, decodeText, encodeText, defaultExt, isTextKind, isViewerKind, formatSize } from './domain/doctypes.js';
 import { outlineOf, textStats } from './domain/outline.js';
 import { standaloneHtml, textPage, titleOf, markdownToHtml } from './domain/render.js';
 import { minimalChange } from './domain/htmltomd.js';
@@ -500,7 +501,7 @@ function syntaxItems() {
 
 function menus() {
   const recentItems = state.recent.length
-    ? [...state.recent.slice(0, 15).map((item) => ({ label: baseName(item.path), icon: KINDS[kindOf(item.path)]?.icon ?? 'file', tip: item.path, run: () => openRecent(item.path) })), 'sep', { label: t('recent.clear'), icon: 'clearHistory', danger: true, run: () => { state.recent = []; storeRecent(store, []); renderAll(); } }]
+    ? [...state.recent.slice(0, 15).map((item) => ({ label: baseName(item.path), icon: fileIcon(item.path), tip: item.path, run: () => openRecent(item.path) })), 'sep', { label: t('recent.clear'), icon: 'clearHistory', danger: true, run: () => { state.recent = []; storeRecent(store, []); renderAll(); } }]
     : [{ label: t('recent.empty'), icon: 'info', disabled: true }];
   const templateItems = TEMPLATES.map((tpl) => ({ label: tpl[lang()][0], icon: tpl.icon, tip: tpl[lang()][1], run: () => newFromTemplate(tpl.id) }));
   const encodings = [...['utf-8', 'utf-8-bom', 'utf-16le', 'utf-16be', 'euc-kr'].map((enc) => ({ label: encodingLabel(enc), checked: activeDoc()?.encoding === enc, disabled: !onText(), run: () => setEncoding(enc) })), 'sep', ...charsetMenus()];
@@ -865,7 +866,7 @@ function renderTabs() {
   const scroll = tabs.querySelector('.tab-strip')?.scrollLeft ?? 0;
   tabs.innerHTML = `
     <div class="tab-strip"><div class="tab-list" role="tablist" aria-label="${escapeHtml(t('tabs.documents'))}">
-      ${state.docs.map((doc) => `<div class="tab ${doc.id === state.activeId ? 'active' : ''} ${isDirty(doc) ? 'dirty' : ''}" role="tab" aria-selected="${doc.id === state.activeId}" data-tab="${doc.id}" title="${escapeHtml(doc.path ?? doc.name)}${isDirty(doc) ? ` (${escapeHtml(t('status.modified'))})` : ''}">${icon(KINDS[doc.kind]?.icon ?? 'file')}<span class="tab-name">${escapeHtml(doc.name)}</span>${state.monitor.has(doc.id) ? icon('monitor', 'icon tiny tab-monitor') : doc.readOnly ? icon('lock', 'icon tiny') : ''}<span class="tab-dirty">●</span><button class="tab-close" data-tab-close="${doc.id}" title="${escapeHtml(t('action.closeTab'))}" aria-label="${escapeHtml(t('action.closeTab'))}">${icon('close')}</button></div>`).join('')}
+      ${state.docs.map((doc) => `<div class="tab ${doc.id === state.activeId ? 'active' : ''} ${isDirty(doc) ? 'dirty' : ''}" role="tab" aria-selected="${doc.id === state.activeId}" data-tab="${doc.id}" title="${escapeHtml(doc.path ?? doc.name)}${isDirty(doc) ? ` (${escapeHtml(t('status.modified'))})` : ''}">${icon(docIcon(doc))}<span class="tab-name">${escapeHtml(doc.name)}</span>${state.monitor.has(doc.id) ? icon('monitor', 'icon tiny tab-monitor') : doc.readOnly ? icon('lock', 'icon tiny') : ''}<span class="tab-dirty">●</span><button class="tab-close" data-tab-close="${doc.id}" title="${escapeHtml(t('action.closeTab'))}" aria-label="${escapeHtml(t('action.closeTab'))}">${icon('close')}</button></div>`).join('')}
     </div></div>
     <button class="tab-add" data-tab-add title="${escapeHtml(t('tip.newTab'))}" aria-label="${escapeHtml(t('tip.newTab'))}">${icon('plus')}</button>
     <div class="tab-nav">
@@ -1428,6 +1429,14 @@ async function openWithDialog(directory) {
 
 /** Opens a file ({ path } on the desktop, { handle } / { file } in the browser); an open one is just shown. */
 async function openFile(file, { quiet = false, asHex = false } = {}) {
+  // The program's own files (a double click in Explorer): what they stand for, not their text.
+  if (desktop && !file.web && !asHex && !quiet && [SESSION_EXT, PROJECT_EXT].includes(extOf(file.path))) {
+    try {
+      const own = { name: baseName(file.path), text: (await native.readFile(file)).text };
+      if (extOf(file.path) === SESSION_EXT) await openSessionText(own); else addProject(own);
+    } catch (error) { await showError(error, t('error.open', { name: baseName(file.path) })); }
+    return null;
+  }
   const kind = asHex ? 'hex' : kindOf(file.path);
   const already = state.docs.find((doc) => doc.path && !doc.web && !file.web && samePath(doc.path, file.path) && (doc.kind === 'hex') === (kind === 'hex'));
   if (already) { activate(already); return already; }
@@ -3466,7 +3475,10 @@ async function saveSessionFile() {
 /** File › Load session: opens every file of a .mtsession file (missing ones are reported). */
 async function loadSessionFile() {
   const file = await native.chooseTextFile(t('session.fileType'), [SESSION_EXT]);
-  if (!file) return;
+  if (file) await openSessionText(file);
+}
+
+async function openSessionText(file) {
   let files;
   try { files = parseSession(file.text); } catch { notify('error', t('session.invalid', { name: file.name })); return; }
   if (!desktop) { notify('info', t('session.webOnly')); return; }
@@ -3538,7 +3550,10 @@ async function exportProject(id) {
 
 async function importProject() {
   const file = await native.chooseTextFile(t('project.fileType'), [PROJECT_EXT]);
-  if (!file) return;
+  if (file) addProject(file);
+}
+
+function addProject(file) {
   try { state.projects = [...state.projects, parseProject(file.text)]; saveProjects(); openPanelTab('left', 'projects'); } catch { notify('error', t('project.invalid', { name: file.name })); }
 }
 

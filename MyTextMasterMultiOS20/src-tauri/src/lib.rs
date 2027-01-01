@@ -2,6 +2,7 @@ pub mod diff;
 pub mod embedded;
 pub mod explorer;
 pub mod files;
+pub mod filetypes;
 pub mod job;
 pub mod large;
 pub mod printing;
@@ -109,6 +110,17 @@ fn shell_menu_set(enable: bool, labels: shell::Labels) -> Result<shell::Status, 
     shell::set(&exe_path()?, enable, &labels)
 }
 
+/// The file types and their icons in Windows (src/filetypes.rs).
+#[tauri::command]
+fn file_icons_status() -> filetypes::Status {
+    filetypes::status()
+}
+
+#[tauri::command]
+async fn file_icons_set(enable: bool, korean: bool) -> Result<filetypes::Status, String> {
+    blocking(move || filetypes::set(enable, korean)).await
+}
+
 #[tauri::command]
 fn startup_files(state: tauri::State<'_, AppState>) -> Vec<PathBuf> {
     std::mem::take(&mut lock(&state).startup_files)
@@ -199,7 +211,7 @@ fn allow_directory(app: AppHandle, dir: PathBuf) -> Result<(), String> {
 #[tauri::command]
 async fn open_external(target: String) -> Result<(), String> {
     let lower = target.to_lowercase();
-    if !(lower.starts_with("http://") || lower.starts_with("https://") || lower.starts_with("mailto:") || Path::new(&target).exists()) {
+    if !(lower.starts_with("http://") || lower.starts_with("https://") || lower.starts_with("mailto:") || lower.starts_with("ms-settings:defaultapps") || Path::new(&target).exists()) {
         return Err(format!("열 수 없는 주소입니다 / This address cannot be opened: {target}"));
     }
     blocking(move || {
@@ -636,6 +648,10 @@ fn quit_app(app: AppHandle) {
 }
 
 pub fn run() {
+    // (The installer: the file types in the registry, no window.)
+    if filetypes::run_option(&std::env::args().skip(1).collect::<Vec<_>>()) {
+        return;
+    }
     let startup = document_args(std::env::args().skip(1));
     let folder = folder_arg(std::env::args().skip(1));
     let app = tauri::Builder::default()
@@ -695,6 +711,8 @@ pub fn run() {
             startup_folder,
             shell_menu_status,
             shell_menu_set,
+            file_icons_status,
+            file_icons_set,
             read_text_file,
             read_text_file_as,
             read_text_short,

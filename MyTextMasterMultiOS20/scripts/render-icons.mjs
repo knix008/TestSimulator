@@ -1,6 +1,7 @@
 // Renders the icons into everything the build needs:
 //   assets/icon.svg  → assets/icon.png (1024²), src-tauri/icons/* (via `tauri icon`),
 //                      public/icon.png (web favicon), assets/icon.ico / icon.icns
+//   src/domain/filetypes.js → src-tauri/icons/filetypes/*.ico and filetypes.json (the file types in Explorer)
 //   installer images → src-tauri/windows/installerHeader.bmp (150×57), installerSidebar.bmp (164×314)
 //
 // Rasterizing uses headless Microsoft Edge / Chrome (no image libraries needed):
@@ -10,6 +11,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+
+import { FILE_TYPES, fileTypeSvg } from '../src/domain/filetypes.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const svg = fs.readFileSync(path.join(root, 'assets', 'icon.svg'), 'utf8');
@@ -93,6 +96,24 @@ const images = await evaluate(`(async () => {
   }, true);
   return { icon: icon.png, header, sidebar };
 })()`);
+// The file types: up to 32 pixels the simple picture, above it the page with its name.
+const SIZES = [16, 20, 24, 32, 40, 48, 64, 128, 256];
+const typeImages = await evaluate(`(async () => {
+  const out = {};
+  for (const [id, small, large] of ${JSON.stringify(FILE_TYPES.map(({ id }) => [id, b64(fileTypeSvg(id, { small: true })), b64(fileTypeSvg(id))]))}) {
+    const load = async (data) => { const image = new Image(); image.src = 'data:image/svg+xml;base64,' + data; await image.decode(); return image; };
+    const [a, b] = [await load(small), await load(large)];
+    out[id] = ${JSON.stringify(SIZES)}.map((size) => {
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = size;
+      const context = canvas.getContext('2d');
+      context.imageSmoothingQuality = 'high';
+      context.drawImage(size <= 32 ? a : b, 0, 0, size, size);
+      return canvas.toDataURL('image/png');
+    });
+  }
+  return out;
+})()`);
 ws.close();
 child.kill();
 
@@ -127,6 +148,33 @@ const tauri = (args) => {
   const result = spawnSync(process.execPath, [path.join(root, 'node_modules', '@tauri-apps', 'cli', 'tauri.js'), 'icon', ...args], { cwd: root, stdio: 'inherit' });
   if (result.status !== 0) process.exit(result.status ?? 1);
 };
+
+/** An .ico file with a PNG for each size. */
+function ico(pngs) {
+  const head = Buffer.alloc(6 + 16 * pngs.length);
+  head.writeUInt16LE(1, 2);
+  head.writeUInt16LE(pngs.length, 4);
+  let offset = head.length;
+  pngs.forEach((data, i) => {
+    const at = 6 + 16 * i;
+    head[at] = head[at + 1] = SIZES[i] % 256;
+    head.writeUInt16LE(1, at + 4);
+    head.writeUInt16LE(32, at + 6);
+    head.writeUInt32LE(data.length, at + 8);
+    head.writeUInt32LE(offset, at + 12);
+    offset += data.length;
+  });
+  return Buffer.concat([head, ...pngs]);
+}
+const typeDir = path.join(icons, 'filetypes');
+fs.mkdirSync(typeDir, { recursive: true });
+const pictures = path.join(root, 'assets', 'filetypes'); // to look at: one 256-pixel PNG per type
+fs.mkdirSync(pictures, { recursive: true });
+for (const [id, list] of Object.entries(typeImages)) {
+  fs.writeFileSync(path.join(typeDir, `${id}.ico`), ico(list.map(png)));
+  fs.writeFileSync(path.join(pictures, `${id}.png`), png(list.at(-1)));
+}
+fs.writeFileSync(path.join(icons, 'filetypes.json'), `[\n${FILE_TYPES.map(({ id, name, ext }) => JSON.stringify({ id, ko: name.ko, en: name.en, ext })).join(',\n')}\n]\n`);
 
 const pngPath = path.join(root, 'assets', 'icon.png');
 fs.writeFileSync(pngPath, png(images.icon));

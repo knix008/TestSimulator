@@ -234,6 +234,13 @@ export default {
   'plugins.reloaded': "Reloaded {n} plugins from their files",
   'plugins.fileGone': "{name}: the file is gone ({path})",
   // 탐색기 메뉴 / Explorer menu
+  'settings.fileIcons': "Text and code file icons",
+  'settings.fileIconsTip': "Opens text and code files (.txt .log .json .xml .yml .css .js .py .cpp …) with MyTextMaster and shows an icon for each type in Explorer. Off gives them back to the programs that had them",
+  'fileIcons.windows': "Windows default apps…",
+  'fileIcons.windowsTip': "Choose the program for each extension in Windows Settings",
+  'fileIcons.on': "Text and code files open in MyTextMaster and show their own icons",
+  'fileIcons.off': "Text and code files open in their former programs again",
+  'fileIcons.blocked': "Done. Extensions you gave to another program in Windows are changed under \"Windows default apps…\": {list}",
   'settings.shellMenu': "Explorer right-click menu",
   'settings.shellMenuTip': "Right-clicking a file or folder in Windows Explorer shows \"Edit with MyTextMaster\" / \"Open folder in MyTextMaster\" (on Windows 11 under \"Show more options\")",
   'shell.editWith': "Edit with MyTextMaster",

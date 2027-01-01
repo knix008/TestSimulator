@@ -37,6 +37,7 @@
     ],
     "resources": {
       "../samples/": "samples/",
+      "icons/filetypes/": "filetypes/",
       "../node_modules/dictionary-en/index.aff": "dictionaries/en.aff",
       "../node_modules/dictionary-en/index.dic": "dictionaries/en.dic",
       "../node_modules/dictionary-en/license": "dictionaries/en.license.txt",

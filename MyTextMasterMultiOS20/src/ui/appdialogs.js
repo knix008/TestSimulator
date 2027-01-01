@@ -28,7 +28,7 @@ function fieldTable(s) {
 }
 import { THEMES, LIGHT_THEMES, DARK_THEMES, themeName, customFrom, resolveTheme, CUSTOM_KEYS } from '../themes.js';
 import { addWords, isWord, parseWordList } from '../domain/userdict.js';
-import { download, appInfo, desktop, setShellMenu, shellMenuStatus } from '../platform/native.js';
+import { download, appInfo, desktop, fileIconsStatus, openExternal, setFileIcons, setShellMenu, shellMenuStatus } from '../platform/native.js';
 
 /** Settings › General: the Explorer menu switch shows what the registry says (Windows only). */
 async function showShellMenu(box) {
@@ -38,6 +38,12 @@ async function showShellMenu(box) {
   if (!input.isConnected) return;
   input.checked = status.enabled;
   input.disabled = !status.available;
+  const icons = box.querySelector('[data-file-icons]');
+  const files = await fileIconsStatus().catch(() => ({ available: false, enabled: false }));
+  if (!icons.isConnected) return;
+  icons.checked = files.enabled;
+  icons.disabled = !files.available;
+  box.querySelector('[data-default-apps]').hidden = !files.available;
   const note = box.querySelector('[data-shell-note]');
   if (note) note.textContent = status.available ? '' : t('shell.windowsOnly');
 }
@@ -84,7 +90,8 @@ function pane(tab, s, words = []) {
       row('pinTop', t('action.alwaysOnTop'), toggle('alwaysOnTop', s.alwaysOnTop)),
       row('eye', t('explorer.hidden'), toggle('showHidden', s.showHidden)),
       // Windows: "Edit with MyTextMaster" in the Explorer right-click menu (the switch reads the registry when shown).
-      ...(desktop ? [row('explorer', t('settings.shellMenu'), '<label class="switch-wrap"><input type="checkbox" data-shell-menu disabled/><span class="switch"></span></label><span class="muted" data-shell-note></span>', t('settings.shellMenuTip'))] : []),
+      ...(desktop ? [row('explorer', t('settings.shellMenu'), '<label class="switch-wrap"><input type="checkbox" data-shell-menu disabled/><span class="switch"></span></label><span class="muted" data-shell-note></span>', t('settings.shellMenuTip')),
+        row('fileTypes', t('settings.fileIcons'), `<label class="switch-wrap"><input type="checkbox" data-file-icons disabled/><span class="switch"></span></label><button type="button" class="button small" data-default-apps hidden title="${escapeHtml(t('fileIcons.windowsTip'))}">${icon('gear')}<span>${escapeHtml(t('fileIcons.windows'))}</span></button>`, t('settings.fileIconsTip'))] : []),
     ].join('');
     case 'appearance': {
       // Small theme buttons: the system setting and the custom theme, then 20 dark and 20 light.
@@ -278,6 +285,14 @@ export async function renderSettings(app, first = 'general') {
       draw(box);
 
       box.addEventListener('change', (event) => {
+        if (!event.target.matches('[data-file-icons]')) return;
+        event.target.disabled = true;
+        setFileIcons(event.target.checked, getLanguage() === 'ko')
+          .then((status) => app.notify('success', !status.enabled ? t('fileIcons.off') : status.blocked.length ? t('fileIcons.blocked', { list: status.blocked.map((e) => `.${e}`).join(' ') }) : t('fileIcons.on')))
+          .catch((error) => app.notify('error', String(error?.message ?? error)))
+          .finally(() => showShellMenu(box));
+      });
+      box.addEventListener('change', (event) => {
         if (!event.target.matches('[data-shell-menu]')) return;
         const on = event.target.checked;
         event.target.disabled = true;
@@ -287,6 +302,7 @@ export async function renderSettings(app, first = 'general') {
           .finally(() => showShellMenu(box));
       });
       box.addEventListener('click', (event) => {
+        if (event.target.closest('[data-default-apps]')) { openExternal('ms-settings:defaultapps?registeredAppUser=MyTextMaster').catch((error) => app.notify('error', String(error?.message ?? error))); return; }
         const button = event.target.closest('[data-settings-tab]');
         if (button) { tab = button.dataset.settingsTab; draw(box); return; }
         const pick = event.target.closest('[data-pick-theme]');

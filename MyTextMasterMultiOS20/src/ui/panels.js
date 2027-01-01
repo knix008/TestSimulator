@@ -7,7 +7,8 @@
 import { escapeHtml } from './dom.js';
 import { icon } from '../icons.js';
 import { t } from '../i18n.js';
-import { KINDS, baseName, dirName, formatSize, kindOf, isTextKind } from '../domain/doctypes.js';
+import { baseName, dirName, formatSize, isTextKind } from '../domain/doctypes.js';
+import { docIcon, fileIcon } from '../domain/filetypes.js';
 import { outlineOf } from '../domain/outline.js';
 import { codeFamily, codeOutline } from '../domain/codeoutline.js';
 import { markdownStructure, structureCounts } from '../domain/structure.js';
@@ -20,7 +21,6 @@ export const RIGHT_TABS = [['info', 'fileInfo'], ['structure', 'structure'], ['b
 export const BOTTOM_TABS = [['problems', 'problems'], ['log', 'logList'], ['results', 'search']];
 
 const PLACE_ICONS = { drive: 'drive', root: 'drive', home: 'homeFolder', desktop: 'desktopFolder', documents: 'documentsFolder', downloads: 'downloadsFolder' };
-const fileIcon = (name) => KINDS[kindOf(name)]?.icon ?? 'file';
 const time = (ms) => (ms ? new Date(ms).toLocaleString() : '—');
 
 const COLLAPSE_ICONS = { left: 'panelArrowCollapseLeft', right: 'panelArrowCollapseRight', bottom: 'panelArrowCollapseDown' };
@@ -139,7 +139,7 @@ function outlineBody(app) {
 function documentsBody(app) {
   const docs = app.state.docs;
   if (!docs.length) return `<p class="panel-hint">${icon('info')}<span>${escapeHtml(t('documents.empty'))}</span></p>`;
-  return `<div class="doc-list">${docs.map((doc) => `<div class="doc-row ${doc.id === app.state.activeId ? 'current' : ''} ${app.isDirty(doc) ? 'dirty' : ''}" data-tab="${doc.id}" title="${escapeHtml(doc.path ?? doc.name)}">${icon(KINDS[doc.kind]?.icon ?? 'file')}<span class="name">${escapeHtml(doc.name)}</span><span class="tab-dirty">●</span><small>${escapeHtml(doc.path && !doc.web ? dirName(doc.path) : t('status.new'))}</small><button class="tab-close" data-tab-close="${doc.id}" title="${escapeHtml(t('action.closeTab'))}">${icon('close')}</button></div>`).join('')}</div>`;
+  return `<div class="doc-list">${docs.map((doc) => `<div class="doc-row ${doc.id === app.state.activeId ? 'current' : ''} ${app.isDirty(doc) ? 'dirty' : ''}" data-tab="${doc.id}" title="${escapeHtml(doc.path ?? doc.name)}">${icon(docIcon(doc))}<span class="name">${escapeHtml(doc.name)}</span><span class="tab-dirty">●</span><small>${escapeHtml(doc.path && !doc.web ? dirName(doc.path) : t('status.new'))}</small><button class="tab-close" data-tab-close="${doc.id}" title="${escapeHtml(t('action.closeTab'))}">${icon('close')}</button></div>`).join('')}</div>`;
 }
 
 /**
@@ -228,7 +228,7 @@ function infoBody(app) {
   const doc = app.state.showStart ? null : app.activeDoc();
   if (!doc) return `<p class="panel-hint">${icon('info')}<span>${escapeHtml(t('info.none'))}</span></p>`;
   const info = app.docInfo(doc);
-  const parts = [`<div class="info-name">${icon(KINDS[doc.kind]?.icon ?? 'file')}<b>${escapeHtml(doc.name)}</b></div>`];
+  const parts = [`<div class="info-name">${icon(docIcon(doc))}<b>${escapeHtml(doc.name)}</b></div>`];
   if (info.lineCounter) {
     const { line, lines, col, selectedLines } = info.lineCounter;
     parts.push(`<div class="line-counter" title="${escapeHtml(t('info.lineCounterTip'))}"><div><b>${line.toLocaleString()}</b><small>${escapeHtml(t('info.currentLine'))}</small></div><div><b>${lines.toLocaleString()}</b><small>${escapeHtml(t('info.totalLines'))}</small></div><div><b>${col.toLocaleString()}</b><small>${escapeHtml(t('info.column'))}</small></div>${selectedLines ? `<div><b>${selectedLines.toLocaleString()}</b><small>${escapeHtml(t('info.selectedLines'))}</small></div>` : ''}</div>`);

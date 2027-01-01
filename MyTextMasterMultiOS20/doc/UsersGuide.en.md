@@ -300,6 +300,14 @@ Many kinds of file open as **tabs in the main window**, not in pop-up windows.
 - `Ctrl+G` goes to an offset (`0x1F` or `31`), `Ctrl+F` finds bytes (`DE AD BE EF`) or text, `Ctrl+C` copies the selected bytes as hex.
 - Any text document can be seen as bytes with **File › Open in the hex editor**.
 
+### An icon for each file type
+
+Every supported type has an icon of its own (Markdown, HTML, text, log, CSV, JSON, XML, YAML, CSS, JavaScript, Python, C++ … 45 types). The program shows them in its Explorer panel, tabs and recent files. Windows Explorer shows them for the extensions that open in MyTextMaster.
+
+- Setup connects Markdown, sessions (`.mtsession`), projects (`.mtproj`) and the text files no program opened. Extensions of other programs are left alone.
+- **Settings › General › Text and code file icons** opens all of `.txt`, `.log`, `.json`, `.xml`, `.css`, `.js`, `.py` and the like in MyTextMaster, with an icon for each type. Off gives them back to their former programs.
+- Extensions whose program you chose in Windows yourself, and HTML, CSV, pictures, videos and PDF, are changed with the **Windows default apps…** button (or right-click a file › Open with).
+
 ### Large files
 
 There is no size limit (desktop).

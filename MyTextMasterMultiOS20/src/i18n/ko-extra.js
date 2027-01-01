@@ -234,6 +234,13 @@ export default {
   'plugins.reloaded': "플러그인 {n}개를 파일에서 다시 불러왔습니다",
   'plugins.fileGone': "{name}: 파일이 없습니다 ({path})",
   // 탐색기 메뉴 / Explorer menu
+  'settings.fileIcons': "텍스트·코드 파일 아이콘",
+  'settings.fileIconsTip': ".txt .log .json .xml .yml .css .js .py .cpp 같은 텍스트·코드 파일을 MyTextMaster로 열고, 탐색기에 종류별 아이콘을 보입니다. 끄면 원래 쓰던 프로그램으로 되돌립니다",
+  'fileIcons.windows': "Windows 기본 앱…",
+  'fileIcons.windowsTip': "Windows 설정에서 확장자마다 기본 프로그램을 고릅니다",
+  'fileIcons.on': "텍스트·코드 파일을 MyTextMaster로 열고 종류별 아이콘을 보입니다",
+  'fileIcons.off': "텍스트·코드 파일을 원래 프로그램으로 되돌렸습니다",
+  'fileIcons.blocked': "연결했습니다. Windows에서 따로 고른 확장자는 \"Windows 기본 앱…\" 에서 바꾸세요: {list}",
   'settings.shellMenu': "탐색기 오른쪽 단추 메뉴",
   'settings.shellMenuTip': "Windows 탐색기에서 파일·폴더를 오른쪽 단추로 누르면 \"MyTextMaster로 편집\" / \"MyTextMaster에서 폴더 열기\" 가 나옵니다 (Windows 11 은 \"더 많은 옵션 표시\" 안)",
   'shell.editWith': "MyTextMaster로 편집",
