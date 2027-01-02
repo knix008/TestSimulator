@@ -1,0 +1,15 @@
+[package]
+name = "worldcore"
+description = "The MyWorldMap engine: elevation, sun, shadows, measuring, files"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+
+[dependencies]
+earcutr = "0.5"
+flate2 = "1"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
+roxmltree = "0.21"
+# Answers keep the order they were written in.
+serde_json = { version = "1", features = ["preserve_order"] }
+tiff = "0.11"

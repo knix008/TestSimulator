@@ -1,0 +1,12 @@
+[package]
+name = "worldwasm"
+description = "The MyWorldMap engine as WebAssembly"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+worldcore = { path = "../worldcore" }

@@ -1,0 +1,16 @@
+[package]
+name = "worldserver"
+description = "MyWorldMap on the web: serves the page"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+
+[dependencies]
+
+[features]
+# The page inside the program (needs dist/, see build.rs).
+page = []
+
+[[bin]]
+name = "myworldmap-web"
+path = "src/main.rs"
