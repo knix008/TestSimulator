@@ -251,33 +251,34 @@ await test("A project folder has the project file and structured code", () => {
     "src/glue/glue.c", "src/glue/glue.h", "lib/mvvm/mvvm.c", "lib/mvvm/mvvm.h", "lib/mvvm/mvvm_lvgl.c", "lib/mvvm/mvvm_lvgl.h",
   ].sort());
 });
-await test("npm run clean removes the intermediate build output; clean:all the Rust build and installers too", async () => {
+await test("npm run clean removes the intermediate build output; clean:all the Rust build, installers and downloads too", async () => {
   const { clean } = await import("../scripts/clean.mjs");
   const make = () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mls-clean-"));
     const files = ["dist/index.html", "build/wasm/a.o", "test-results/report.json", "src-tauri/gen/schemas/x.json", "src-tauri/target/debug/app.exe", "My LVGL Studio_1.0.0_x64-setup.exe",
-      "src/App.jsx", "src-tauri/src/main.rs", "public/engine/lvgl-9.6.0.js", "samples/index.json", "third_party/lvgl-9.6.0/lvgl.h", "MyLVGLStudio-Tutorial.mp4", "package.json"];
+      "src/App.jsx", "src-tauri/src/main.rs", "public/engine/lvgl-9.6.0.js", "samples/index.json", "third_party/lvgl-9.6.0/lvgl.h", "node_modules/vite/index.js", "package-lock.json", "MyLVGLStudio-Tutorial.mp4", "package.json"];
     for (const file of files) {
       fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
       fs.writeFileSync(path.join(dir, file), "x".repeat(10));
     }
     return dir;
   };
-  const kept = ["src/App.jsx", "src-tauri/src/main.rs", "public/engine/lvgl-9.6.0.js", "samples/index.json", "third_party/lvgl-9.6.0/lvgl.h", "MyLVGLStudio-Tutorial.mp4", "package.json"];
+  const kept = ["src/App.jsx", "src-tauri/src/main.rs", "public/engine/lvgl-9.6.0.js", "samples/index.json", "package-lock.json", "MyLVGLStudio-Tutorial.mp4", "package.json"];
   const dir = make();
   const preview = clean(dir, { all: true, dryRun: true });
   assert.ok(fs.existsSync(path.join(dir, "dist")), "a dry run removes nothing");
-  assert.deepEqual(preview.removed.map((item) => item.path).sort(), ["My LVGL Studio_1.0.0_x64-setup.exe", "build", "dist", "src-tauri/gen", "src-tauri/target", "test-results"]);
+  assert.deepEqual(preview.removed.map((item) => item.path).sort(), ["My LVGL Studio_1.0.0_x64-setup.exe", "build", "dist", "node_modules", "src-tauri/gen", "src-tauri/target", "test-results", "third_party"]);
   const result = clean(dir, { all: true });
   assert.deepEqual(result.kept, []);
-  for (const gone of ["dist", "build", "test-results", "src-tauri/gen", "src-tauri/target", "My LVGL Studio_1.0.0_x64-setup.exe"]) assert.ok(!fs.existsSync(path.join(dir, gone)), gone);
+  for (const gone of ["dist", "build", "test-results", "src-tauri/gen", "src-tauri/target", "third_party", "node_modules", "My LVGL Studio_1.0.0_x64-setup.exe"]) assert.ok(!fs.existsSync(path.join(dir, gone)), gone);
   for (const file of kept) assert.ok(fs.existsSync(path.join(dir, file)), file);
   const second = make();
   const light = clean(second);
   assert.ok(fs.existsSync(path.join(second, "src-tauri/target/debug/app.exe")), "clean keeps the Rust build");
   assert.ok(fs.existsSync(path.join(second, "My LVGL Studio_1.0.0_x64-setup.exe")), "clean keeps the installer");
+  for (const file of ["third_party/lvgl-9.6.0/lvgl.h", "node_modules/vite/index.js"]) assert.ok(fs.existsSync(path.join(second, file)), `clean keeps ${file}`);
   for (const gone of ["dist", "build", "test-results", "src-tauri/gen"]) assert.ok(!fs.existsSync(path.join(second, gone)), gone);
-  assert.deepEqual(light.kept.map((item) => [item.path, item.reason]).sort(), [["My LVGL Studio_1.0.0_x64-setup.exe", "final"], ["src-tauri/target", "final"]]);
+  assert.deepEqual(light.kept.map((item) => [item.path, item.reason]).sort(), [["My LVGL Studio_1.0.0_x64-setup.exe", "final"], ["node_modules", "final"], ["src-tauri/target", "final"], ["third_party", "final"]]);
   const scripts = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")).scripts;
   assert.equal(scripts.clean, "node scripts/clean.mjs");
   assert.equal(scripts["clean:all"], "node scripts/clean.mjs --all");

@@ -1,10 +1,13 @@
 // Removes what builds and tests leave behind:
 //   npm run clean        the intermediate output: web build, engine and test builds, reports
 //   npm run clean:all    that, and the finished things too: the Rust build (src-tauri/target,
-//                        the slowest to redo) and the installers copied to the project root
+//                        the slowest to redo), the installers copied to the project root, and
+//                        everything downloaded: node_modules (npm install brings it back) and
+//                        the LVGL sources in third_party (npm run fetch:lvgl)
 //   add -- --dry-run     to either: only lists what would go
-// Never touched: the sources, the committed engines (public/engine), the samples, the LVGL
-// sources in third_party (fetched once for the engines) and the tutorial video.
+// Never touched: the sources, the committed engines (public/engine), the samples, the tutorial
+// video, and what the installed app keeps in the user's own folders. Only Node itself is needed
+// to run this, so it works with node_modules gone.
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -18,6 +21,8 @@ export const CLEAN_TARGETS = [
   { path: "test-results", what: "test reports and screenshots" },
   { path: "src-tauri/gen", what: "Tauri generated schemas" },
   { path: "src-tauri/target", what: "Rust builds (app, e2e)", final: true },
+  { path: "third_party", what: "downloaded LVGL sources (npm run fetch:lvgl)", final: true },
+  { path: "node_modules", what: "downloaded packages (npm install)", final: true },
 ];
 /** Installers copied to the root by build:win (scripts/copy-installer.mjs). */
 const INSTALLER = /^My LVGL Studio_.*\.(exe|msi|dmg|AppImage|deb)$/;

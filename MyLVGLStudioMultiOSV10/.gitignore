@@ -16,6 +16,9 @@ My LVGL Studio_*
 src-tauri/target/
 src-tauri/gen/
 
+# Source, though the repository ignores every folder named debug
+!src/debug/
+
 # Logs / caches
 *.log
 *.tmp
