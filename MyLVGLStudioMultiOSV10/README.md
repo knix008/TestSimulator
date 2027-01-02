@@ -79,7 +79,7 @@ npm start
 | 작업 | 필요한 도구 |
 |---|---|
 | 앱 개발과 실행 | Node.js 20.19 이상, Rust, Tauri 2 플랫폼 의존성 |
-| 네이티브 실행 | Windows: 없음(앱이 전용 컴파일러를 자동 설치). macOS, Linux: gcc, CMake, Ninja, SDL2 (LVGL 관리자의 **컴파일러 설치**) |
+| 네이티브 실행 | Windows: 없음(앱이 전용 컴파일러를 자동 설치). macOS, Linux: gcc, CMake, Ninja, SDL2, 디버깅은 GDB (LVGL 관리자의 **컴파일러 설치**) |
 | WebAssembly 엔진 다시 빌드 | Emscripten, CMake, Ninja |
 
 Windows에서는 앱을 실행할 때 필요한 파일만 `%LOCALAPPDATA%\MyLVGLStudio\toolchain`에 받아 씁니다. PC의 PATH나 다른 프로그램은 바뀌지 않고, 앱을 제거하면 함께 지워집니다. 자세한 내용은 [ARCHITECTURE.md](ARCHITECTURE.md)를 보세요.
@@ -95,6 +95,7 @@ MSYS2의 Emscripten 패키지는 Node도 함께 설치합니다. `ucrt64\bin`이
 | `npm test` | 문서 모델, 설정, 테마, 배경, 코드 생성기, 모든 위젯·속성·이벤트, 생성 코드와 엔진의 픽셀 비교 |
 | `npm test -- --no-native` | gcc 빌드를 뺀 테스트 |
 | `npm run test:gui` | 앱을 `src-tauri/target/e2e`에 빌드한 뒤 모든 화면을 조작하는 GUI 테스트. `npm start` 창을 띄운 채 실행할 수 있습니다. |
+| `npm run test:debugger` | 같은 방식으로 빌드한 앱에서 디버거를 설치, 재설치, 삭제하고 샘플을 디버깅하는 테스트 |
 | `npm run tutorial:video` | 릴리스 앱으로 튜토리얼을 진행하며 녹화해 `MyLVGLStudio-Tutorial.mp4`를 프로젝트 루트에 저장(한국어, 무음, ffmpeg 필요). 녹화 중에는 앱 창이 화면에 뜹니다. |
 | `npm run fetch:lvgl` | 엔진 빌드용 LVGL 소스를 `third_party/`에 받기 |
 | `npm run build:engine` | WebAssembly 엔진을 빌드해 `public/engine/`에 저장 |

@@ -17,6 +17,13 @@ pub struct NativeState {
     child: Arc<Mutex<Option<Child>>>,
     stopped: Arc<AtomicBool>,
     running: Arc<AtomicBool>,
+    debugger: crate::debug::Input,
+}
+
+impl NativeState {
+    fn handles(&self) -> NativeHandles {
+        NativeHandles { child: self.child.clone(), stopped: self.stopped.clone(), debugger: self.debugger.clone() }
+    }
 }
 
 /// Windows builds with the app's private compiler and nothing else on PATH but Windows itself:
@@ -33,7 +40,7 @@ fn tool_path() -> String {
     current
 }
 
-fn command(program: &str) -> Command {
+pub(crate) fn command(program: &str) -> Command {
     let mut cmd = Command::new(program);
     cmd.env("PATH", tool_path());
     #[cfg(windows)]
@@ -76,7 +83,7 @@ fn tempdir() -> Result<PathBuf, String> {
 #[tauri::command(async)]
 pub fn native_check() -> Value {
     if cfg!(windows) {
-        use crate::toolchain::{ready, CMAKE_VERSION, GCC_VERSION, NINJA_VERSION};
+        use crate::toolchain::{debugger_ready, ready, CMAKE_VERSION, GCC_VERSION, GDB_VERSION, NINJA_VERSION};
         let installed = ready();
         let version = |name: &str, number: &str| installed.then(|| format!("{name} {number}"));
         return json!({
@@ -85,6 +92,7 @@ pub fn native_check() -> Value {
             "cmake": version("cmake", CMAKE_VERSION),
             "ninja": version("ninja", NINJA_VERSION),
             "sdl": installed,
+            "gdb": debugger_ready().then(|| format!("gdb {GDB_VERSION}")),
         });
     }
     json!({
@@ -93,6 +101,7 @@ pub fn native_check() -> Value {
         "cmake": probe("cmake", "--version"),
         "ninja": probe("ninja", "--version"),
         "sdl": has_sdl(),
+        "gdb": probe("gdb", "--version"),
     })
 }
 
@@ -122,20 +131,7 @@ fn run_step(app: &AppHandle, state: &NativeHandles, mut cmd: Command, stream: &'
         .map_err(|e| e.to_string())?;
     let out = child.stdout.take().map(|reader| pump(app.clone(), stream, reader));
     let err = child.stderr.take().map(|reader| pump(app.clone(), stream, reader));
-    *state.child.lock().unwrap_or_else(|e| e.into_inner()) = Some(child);
-    let code = loop {
-        std::thread::sleep(std::time::Duration::from_millis(40));
-        let mut slot = state.child.lock().unwrap_or_else(|e| e.into_inner());
-        let Some(child) = slot.as_mut() else { break None };
-        match child.try_wait() {
-            Ok(Some(status)) => {
-                *slot = None;
-                break status.code();
-            }
-            Ok(None) => {}
-            Err(e) => return Err(e.to_string()),
-        }
-    };
+    let code = wait_for(state, child)?;
     if let Some(handle) = out {
         let _ = handle.join();
     }
@@ -145,10 +141,62 @@ fn run_step(app: &AppHandle, state: &NativeHandles, mut cmd: Command, stream: &'
     Ok(code)
 }
 
+/// Waits for a process to end, leaving it where `stop` finds it.
+fn wait_for(state: &NativeHandles, child: Child) -> Result<Option<i32>, String> {
+    *state.child.lock().unwrap_or_else(|e| e.into_inner()) = Some(child);
+    loop {
+        std::thread::sleep(std::time::Duration::from_millis(40));
+        let mut slot = state.child.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(child) = slot.as_mut() else { return Ok(None) };
+        match child.try_wait() {
+            Ok(Some(status)) => {
+                *slot = None;
+                return Ok(status.code());
+            }
+            Ok(None) => {}
+            Err(e) => return Err(e.to_string()),
+        }
+    }
+}
+
+/// Runs the program of `build` under the debugger, which the page drives, until it is over.
+fn run_debugger(app: &AppHandle, state: &NativeHandles, build: &Path, program: &str, version: &str) -> Result<(), String> {
+    let mut child = crate::debug::command(build, program)?
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("the debugger could not be started: {e}"))?;
+    *state.debugger.lock().unwrap_or_else(|e| e.into_inner()) = child.stdin.take();
+    let listener = child.stdout.take().map(|reader| crate::debug::listen(app.clone(), reader));
+    let errors = child.stderr.take().map(|reader| pump(app.clone(), "build", reader));
+    let ended = Arc::new(AtomicBool::new(false));
+    let output = crate::debug::follow_output(app.clone(), build.to_path_buf(), ended.clone());
+    crate::debug::announce(app, version);
+    let result = wait_for(state, child);
+    *state.debugger.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    ended.store(true, Ordering::SeqCst);
+    for thread in [listener, errors, Some(output)].into_iter().flatten() {
+        let _ = thread.join();
+    }
+    result.map(|_| ())
+}
+
 #[derive(Clone)]
 struct NativeHandles {
     child: Arc<Mutex<Option<Child>>>,
     stopped: Arc<AtomicBool>,
+    debugger: crate::debug::Input,
+}
+
+/// What a build is for.
+#[derive(Clone, Copy, PartialEq, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Purpose {
+    Run,
+    /// Only build: the program is not started (the code editor's Build).
+    Build,
+    Debug,
 }
 
 /// The application's own code (src/app): the project's files when it is saved, otherwise the
@@ -156,8 +204,7 @@ struct NativeHandles {
 pub struct UserCode {
     starters: BTreeMap<String, String>,
     project: Option<PathBuf>,
-    /// Only build: the program is not started (the code editor's Build).
-    build_only: bool,
+    purpose: Purpose,
 }
 
 /// The build folder is shared by every project of one LVGL version, so the application code
@@ -179,7 +226,9 @@ fn build_and_run(app: &AppHandle, state: &NativeHandles, version: &str, files: &
     let base = crate::data_dir().join("native").join(version);
     let source = base.join("project");
     // "build" was made by the tools of older versions, and CMake remembers its compiler.
-    let build = base.join("build-local");
+    // A debug build has a folder of its own, so that going from one to the other compiles nothing.
+    let debugging = user.purpose == Purpose::Debug;
+    let build = base.join(if debugging { "build-debug" } else { "build-local" });
     if cfg!(windows) {
         if !crate::toolchain::ready() {
             return Err("The compiler is not installed yet".into());
@@ -191,13 +240,18 @@ fn build_and_run(app: &AppHandle, state: &NativeHandles, version: &str, files: &
     copy_user_code(&source, user)?;
 
     if !build.join("build.ninja").is_file() {
-        emit_line(app, "build", &format!("Configuring (LVGL {version})..."));
+        emit_line(app, "build", &format!("Configuring (LVGL {version}{})...", if debugging { ", debug" } else { "" }));
         let mut configure = command("cmake");
         configure
             .arg("-S").arg(&source)
             .arg("-B").arg(&build)
-            .args(["-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release", "-DCMAKE_C_COMPILER=gcc"])
+            .args(["-G", "Ninja", "-DCMAKE_C_COMPILER=gcc"])
             .arg(format!("-DLVGL_DIR={}", slash(&lvgl)));
+        if debugging {
+            configure.args(crate::debug::cmake_arguments(&base)?);
+        } else {
+            configure.arg("-DCMAKE_BUILD_TYPE=Release");
+        }
         if cfg!(windows) {
             configure.arg(format!("-DCMAKE_PREFIX_PATH={}", slash(&crate::toolchain::sdl_dir())));
         }
@@ -229,12 +283,19 @@ fn build_and_run(app: &AppHandle, state: &NativeHandles, version: &str, files: &
     if code != Some(0) {
         return Err("build failed".into());
     }
-    if user.build_only {
+    if user.purpose == Purpose::Build {
         emit_line(app, "build", "Build finished");
         return Ok("built");
     }
 
-    let exe = build.join(if cfg!(windows) { "app.exe" } else { "app" });
+    let program = if cfg!(windows) { "app.exe" } else { "app" };
+    let exe = build.join(program);
+    if debugging {
+        emit_line(app, "build", &format!("Debugging {}", exe.display()));
+        let _ = app.emit("native-started", json!({}));
+        run_debugger(app, state, &build, program, version)?;
+        return Ok(if state.stopped.load(Ordering::SeqCst) { "stopped" } else { "exited" });
+    }
     emit_line(app, "build", &format!("Running {}", exe.display()));
     let _ = app.emit("native-started", json!({}));
     let code = run_step(app, state, command(&exe.to_string_lossy()), "app")?;
@@ -266,7 +327,7 @@ fn install_plan() -> Vec<Vec<String>> {
     if cfg!(target_os = "macos") {
         vec![text(&["xcode-select", "--install"]), text(&["brew", "install", "cmake", "ninja", "sdl2"])]
     } else {
-        vec![text(&["pkexec", "apt-get", "install", "-y", "build-essential", "cmake", "ninja-build", "libsdl2-dev"])]
+        vec![text(&["pkexec", "apt-get", "install", "-y", "build-essential", "cmake", "ninja-build", "libsdl2-dev", "gdb"])]
     }
 }
 
@@ -283,6 +344,17 @@ pub fn tools_plan() -> Vec<String> {
     install_plan().iter().map(|step| step.join(" ")).collect()
 }
 
+/// Deletes the private debugger (Windows); a download brings it back.
+#[tauri::command(async)]
+pub fn debugger_remove(state: tauri::State<NativeState>) -> Result<(), String> {
+    if state.running.swap(true, Ordering::SeqCst) {
+        return Err("a native run or a download is in progress".into());
+    }
+    let result = crate::toolchain::remove_debugger();
+    state.running.store(false, Ordering::SeqCst);
+    result
+}
+
 /// Runs the plan in the background; output comes as native-log, the end as tools-exit.
 #[tauri::command]
 pub fn tools_install(app: AppHandle, state: tauri::State<NativeState>, only: Option<String>) -> Result<(), String> {
@@ -290,7 +362,7 @@ pub fn tools_install(app: AppHandle, state: tauri::State<NativeState>, only: Opt
         return Err("already running".into());
     }
     state.stopped.store(false, Ordering::SeqCst);
-    let handles = NativeHandles { child: state.child.clone(), stopped: state.stopped.clone() };
+    let handles = state.handles();
     let running = state.running.clone();
     std::thread::spawn(move || {
         let mut result = Ok(());
@@ -326,15 +398,18 @@ pub fn tools_install(app: AppHandle, state: tauri::State<NativeState>, only: Opt
 
 /// Starts in the background and returns at once; the page follows the events.
 #[tauri::command]
-pub fn native_run(app: AppHandle, state: tauri::State<NativeState>, version: String, files: BTreeMap<String, String>, binaries: BTreeMap<String, String>, user_files: Option<BTreeMap<String, String>>, project_dir: Option<String>, build_only: Option<bool>) -> Result<(), String> {
-    let user = UserCode { starters: user_files.unwrap_or_default(), project: project_dir.map(PathBuf::from), build_only: build_only.unwrap_or(false) };
+pub fn native_run(app: AppHandle, state: tauri::State<NativeState>, version: String, files: BTreeMap<String, String>, mut binaries: BTreeMap<String, String>, user_files: Option<BTreeMap<String, String>>, project_dir: Option<String>, purpose: Purpose) -> Result<(), String> {
+    let user = UserCode { starters: user_files.unwrap_or_default(), project: project_dir.map(PathBuf::from), purpose };
     if state.running.swap(true, Ordering::SeqCst) {
         return Err("already running".into());
     }
     state.stopped.store(false, Ordering::SeqCst);
-    let handles = NativeHandles { child: state.child.clone(), stopped: state.stopped.clone() };
+    let handles = state.handles();
     let running = state.running.clone();
     std::thread::spawn(move || {
+        if let Some(project) = &user.project {
+            crate::keep_program_icon(&mut binaries, project);
+        }
         let result = build_and_run(&app, &handles, &version, &files, &binaries, &user);
         running.store(false, Ordering::SeqCst);
         let payload = match result {
@@ -347,6 +422,12 @@ pub fn native_run(app: AppHandle, state: tauri::State<NativeState>, version: Str
         let _ = app.emit("native-exit", payload);
     });
     Ok(())
+}
+
+/// One command for the debugger, in its machine interface.
+#[tauri::command(async)]
+pub fn debug_send(state: tauri::State<NativeState>, line: String) -> Result<(), String> {
+    crate::debug::send(&state.debugger, &line)
 }
 
 #[tauri::command]

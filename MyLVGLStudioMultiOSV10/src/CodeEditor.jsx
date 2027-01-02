@@ -2,8 +2,8 @@
 // code, on CodeMirror 6. The application code is saved by itself as it is typed, to its own
 // folder apart from the design; generated files that hold the design go back into the design
 // (and the project is saved by itself when it has a folder). It builds, runs and stops the
-// program, and cleans the build. Each file keeps its own undo history while the window is open.
-import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
+// program, debugs it (src/debug, DebugPanels.jsx), and cleans the build. Each file keeps its own undo history while the window is open.
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Dialog, ResizeGrip, WindowButtons, usePopout } from "./dialogs.jsx";
 import { host } from "./host.js";
 import { Icon } from "./icons.jsx";
@@ -13,9 +13,11 @@ import { glueIdentifiers } from "./lvgl/gluegen.js";
 import { BINDINGS_FILE, VM_FILE } from "./lvgl/glueparse.js";
 import { parseBuildProblems } from "./lvgl/problems.js";
 import { viewModels, vmPrefix } from "./lvgl/viewmodel.js";
-import { EditorView, External, autoIndent, createState, indentFor, indentPart, diagnosticsFor, misspelledAt, phrasesFor, phrasesPart, readOnlyPart, setDiagnostics, spellChecking, spellPart, wrapPart } from "./editor/codemirror.js";
+import { EditorView, External, autoIndent, createState, indentFor, indentPart, diagnosticsFor, misspelledAt, phrasesFor, phrasesPart, readOnlyFor, readOnlyPart, setDiagnostics, spellChecking, spellPart, wrapPart } from "./editor/codemirror.js";
 import { LANGUAGES, languageOf, misspelled, spellerFor, wordsFromList } from "./editor/spell.js";
 import { dictionaryFiles } from "./editor/dictionaries.js";
+import { debugMarks, expressionAt } from "./editor/debugMarks.js";
+import { DisassemblyPanel, ImmediatePanel, LocalsPanel, MemoryPanel, PointsPanel, RegistersPanel, StackPanel, ThreadsPanel, WatchPanel } from "./DebugPanels.jsx";
 import { EditorState, Transaction } from "@codemirror/state";
 import { indentLess, indentMore, redo, redoDepth, selectAll, toggleComment, undo, undoDepth } from "@codemirror/commands";
 import { gotoLine, openSearchPanel } from "@codemirror/search";
@@ -46,15 +48,20 @@ function readOnlyReason(file) {
   return "code.readOnly";
 }
 
+/** The debugger's panels: those on the left, and those that share the right with the output. */
+const DEBUG_LEFT = [["locals", "variables"], ["watch", "watch"], ["registers", "registers"], ["memory", "memory"], ["disassembly", "disassembly"]];
+const DEBUG_RIGHT = [["stack", "stack"], ["points", "breakpoint"], ["threads", "threads"], ["immediate", "immediate"]];
+
 // The file list's width and the bottom panel's height, moved with the splitters.
 const TREE_WIDTH = [140, 600];
+const SIDE_WIDTH = [260, 2000];
 const BOTTOM_HEIGHT = [60, 700];
 const within = ([low, high], value, fallback) => (Number.isFinite(Number(value)) ? Math.round(Math.min(high, Math.max(low, Number(value)))) : fallback);
-const DEFAULT_PREFS = { font: 13, wrap: false, files: true, bottom: true, treeWidth: 240, bottomHeight: 180 };
+const DEFAULT_PREFS = { font: 13, wrap: false, files: true, bottom: true, treeWidth: 240, bottomHeight: 180, debugHeight: 300, sideWidth: 620 };
 const readPrefs = () => {
   try {
     const prefs = { ...DEFAULT_PREFS, ...JSON.parse(localStorage.getItem(PREFS) ?? "{}") };
-    return { ...prefs, treeWidth: within(TREE_WIDTH, prefs.treeWidth, 240), bottomHeight: within(BOTTOM_HEIGHT, prefs.bottomHeight, 180) };
+    return { ...prefs, treeWidth: within(TREE_WIDTH, prefs.treeWidth, 240), bottomHeight: within(BOTTOM_HEIGHT, prefs.bottomHeight, 180), debugHeight: within(BOTTOM_HEIGHT, prefs.debugHeight, 300), sideWidth: within(SIDE_WIDTH, prefs.sideWidth, 620) };
   } catch {
     return { ...DEFAULT_PREFS };
   }
@@ -70,13 +77,13 @@ const writePrefs = (prefs) => {
  * with its own undo history. `text` is what the file holds now (the disk, the design, or what
  * is being typed): when it changes from outside, the editor shows it, out of the undo history.
  */
-const CodePane = forwardRef(function CodePane({ file, text, readOnly, marks, wrap, language, spell, tabSize, items, focus, actions, onChange, onInfo, onLeave, onMenu }, ref) {
+const CodePane = forwardRef(function CodePane({ file, text, readOnly, marks, wrap, language, spell, tabSize, items, focus, points, exec, actions, onChange, onInfo, onLeave, onMenu, onToggle, onPeek, onShift }, ref) {
   const host = useRef(null);
   const view = useRef(null);
   const states = useRef(new Map());
   const shown = useRef(file);
   const latest = useRef({});
-  latest.current = { items, actions, onChange, onInfo, onLeave, wrap, language, spell, tabSize };
+  latest.current = { items, actions, onChange, onInfo, onLeave, onToggle, onPeek, onShift, wrap, language, spell, tabSize };
 
   const reported = useRef("");
   const report = (state) => {
@@ -97,11 +104,23 @@ const CodePane = forwardRef(function CodePane({ file, text, readOnly, marks, wra
     items: () => latest.current.items,
     actions: {
       save: () => latest.current.actions.save(),
-      run: () => latest.current.actions.run(),
-      stop: () => latest.current.actions.stop(),
       gotoLine: (target) => gotoLine(target),
     },
+    debug: {
+      onToggle: (line) => latest.current.onToggle(shown.current, line),
+      onPeek: (expression) => latest.current.onPeek(expression),
+    },
     onUpdate: (update) => {
+      // Breakpoints stay with their lines as one types. A text from outside is another text: there
+      // they keep their line numbers.
+      if (update.docChanged && !update.transactions.some((tr) => tr.isUserEvent("external"))) {
+        const { startState, state, changes } = update;
+        latest.current.onShift(shown.current, (line) => {
+          if (line > startState.doc.lines) return line;
+          const from = startState.doc.line(line);
+          return state.doc.lineAt(changes.mapPos(from.from + /^\s*/.exec(from.text)[0].length, 1)).number;
+        });
+      }
       if (update.docChanged && !update.transactions.some((tr) => tr.isUserEvent("external"))) latest.current.onChange(shown.current, update.state.doc.toString());
       if (update.docChanged || update.selectionSet || update.transactions.length) report(update.state);
       if (update.focusChanged && !update.view.hasFocus) latest.current.onLeave();
@@ -122,7 +141,7 @@ const CodePane = forwardRef(function CodePane({ file, text, readOnly, marks, wra
       text: () => view.current.state.doc.toString(),
       select: (from, to = from) => {
         view.current.focus();
-        view.current.dispatch({ selection: { anchor: from, head: to } });
+        view.current.dispatch({ selection: { anchor: from, head: to }, scrollIntoView: true });
       },
       readOnly: () => view.current.state.readOnly,
       caretLine: () => view.current.state.doc.lineAt(view.current.state.selection.main.head).number,
@@ -143,7 +162,7 @@ const CodePane = forwardRef(function CodePane({ file, text, readOnly, marks, wra
     shown.current = file;
     const kept = states.current.get(file);
     current.setState(kept ?? make(text, readOnly));
-    current.dispatch({ effects: [readOnlyPart.reconfigure([EditorState.readOnly.of(readOnly), EditorView.editable.of(!readOnly)]), wrapPart.reconfigure(wrap ? EditorView.lineWrapping : []), phrasesPart.reconfigure(phrasesFor(language)), spellPart.reconfigure(spellChecking(spell)), indentPart.reconfigure(indentFor(tabSize))] });
+    current.dispatch({ effects: [readOnlyPart.reconfigure(readOnlyFor(readOnly)), wrapPart.reconfigure(wrap ? EditorView.lineWrapping : []), phrasesPart.reconfigure(phrasesFor(language)), spellPart.reconfigure(spellChecking(spell)), indentPart.reconfigure(indentFor(tabSize))] });
     replace(text);
     report(current.state);
     // Only when the file changes; its text is followed by the next effect.
@@ -153,7 +172,11 @@ const CodePane = forwardRef(function CodePane({ file, text, readOnly, marks, wra
     if (shown.current === file) replace(text);
   }, [file, text]);
   useEffect(() => {
-    view.current?.dispatch({ effects: readOnlyPart.reconfigure([EditorState.readOnly.of(readOnly), EditorView.editable.of(!readOnly)]) });
+    const current = view.current;
+    const focused = current.hasFocus;
+    current.dispatch({ effects: readOnlyPart.reconfigure(readOnlyFor(readOnly)) });
+    // The browser takes the focus from a text that turns read-only, as when debugging starts.
+    if (focused) current.focus();
   }, [readOnly]);
   useEffect(() => {
     view.current?.dispatch({ effects: wrapPart.reconfigure(wrap ? EditorView.lineWrapping : []) });
@@ -174,6 +197,11 @@ const CodePane = forwardRef(function CodePane({ file, text, readOnly, marks, wra
     const current = view.current;
     if (current) current.dispatch(setDiagnostics(current.state, diagnosticsFor(current.state, marks)));
   }, [marks, file]);
+  // Breakpoints and the line that runs next; again for a text that was replaced from outside.
+  useEffect(() => {
+    const current = view.current;
+    if (current) current.dispatch({ effects: debugMarks(current.state, points, exec) });
+  }, [points, exec, file, text]);
   // A line asked for: the caret goes there and the view shows it.
   useEffect(() => {
     const current = view.current;
@@ -243,6 +271,21 @@ const CodePane = forwardRef(function CodePane({ file, text, readOnly, marks, wra
         if (!current || current.state.readOnly) return;
         current.dispatch({ changes: { from, to, insert: value }, userEvent: "input.spell" });
         current.focus();
+      },
+      caretLine: () => view.current?.state.doc.lineAt(view.current.state.selection.main.head).number ?? 1,
+      lineAt: (x, y) => {
+        const current = view.current;
+        const pos = current?.posAtCoords({ x, y }, false);
+        return pos === null || pos === undefined ? 1 : current.state.doc.lineAt(pos).number;
+      },
+      /** What to watch: the selection on one line, or the name under a point of the window. */
+      expressionAt: (x, y) => {
+        const current = view.current;
+        if (!current) return "";
+        const chosen = selectionText(current).trim();
+        if (chosen) return /[\n;]/.test(chosen) ? "" : chosen;
+        const pos = current.posAtCoords({ x, y });
+        return (pos === null ? null : expressionAt(current.state, pos))?.text ?? "";
       },
       wordAtCaret: () => {
         const current = view.current;
@@ -381,7 +424,7 @@ const MIN_HEIGHT = 520;
  * measured from what is drawn, so it follows the language and the labels. In a window of its
  * own the window gets that minimum; inside the page the editor itself does.
  */
-function useMinimumSize(bar, toolbar, ready, language) {
+function useMinimumSize(bar, toolbar, debugBar, ready, debugging, language) {
   const [width, setWidth] = useState({ content: 0, frame: 0 });
   useLayoutEffect(() => {
     const measure = () => {
@@ -396,7 +439,8 @@ function useMinimumSize(bar, toolbar, ready, language) {
       // Each item's natural width (scrollWidth), not its drawn one: the title shrinks with the
       // window, and measuring that would feed the window's size back into its own minimum.
       const natural = (child) => Math.max(child.scrollWidth, child.getBoundingClientRect().width);
-      const toolsWidth = [...tools.children].reduce((sum, child) => sum + natural(child), 0) + pads(tools);
+      const rowWidth = (row) => [...row.children].filter((child) => !("flexible" in child.dataset)).reduce((sum, child) => sum + natural(child), 0) + pads(row);
+      const toolsWidth = Math.max(rowWidth(tools), debugBar.current ? rowWidth(debugBar.current) + 120 : 0);
       const titleWidth = [...title.children].filter((child) => !child.classList.contains("guide-bar-gap")).reduce((sum, child) => sum + natural(child), 0)
         + pads(title) + px(style(title).columnGap) * (title.children.length - 1) + 24;
       // The dialog's frame around the editor (its borders) counts too, and a few pixels to spare:
@@ -412,11 +456,11 @@ function useMinimumSize(bar, toolbar, ready, language) {
     if (!toolbar.current) return undefined;
     const Observer = toolbar.current.ownerDocument.defaultView.ResizeObserver ?? ResizeObserver;
     const watch = new Observer(() => measure());
-    for (const element of [toolbar.current, bar.current]) for (const child of element?.children ?? []) watch.observe(child);
+    for (const element of [toolbar.current, bar.current, debugBar.current]) for (const child of element?.children ?? []) watch.observe(child);
     return () => watch.disconnect();
     // Again when the window's content is there, and when the language changes the labels.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, language]);
+  }, [ready, debugging, language]);
   return width;
 }
 
@@ -432,12 +476,25 @@ function WindowMinimum({ width, height }) {
   return <span hidden data-window-label={pop?.label ?? ""} data-window-min={width ? `${width}x${height}` : ""} />;
 }
 
+/** A stop brings the window to the front, as the program's own window is there until then. */
+function FrontOnStop({ stopped }) {
+  const pop = usePopout();
+  useEffect(() => {
+    if (!stopped) return;
+    if (pop) {
+      if (!pop.win.document.hasFocus()) void host.popoutFocus(pop.label).catch(() => {});
+    } else if (!document.hasFocus()) void host.ready();
+  }, [pop, stopped]);
+  return null;
+}
+
 /**
  * The editor window. `appCode` is the application code on disk; `generated` the generated files.
  * `onEditGenerated(file, text)` applies an edit of a generated file to the design and returns
  * { changed, errors }. Writing the application code goes through `writeApp` (autosave).
+ * `debug` is useDebugger's; `onDebug(options)` builds and starts the program in the debugger.
  */
-export function CodeEditorWindow({ t, language, spell, tabSize = 4, onSpell, onPickWordList, project, projectName, generated, appCode, appDir, writeApp, renameApp, deleteApp, onEditGenerated, native, onRun, onStop, onBuild, onClean, onSettings, onAbout, onGuide, buildLines, logLines, problems, request, onClose }) {
+export function CodeEditorWindow({ t, language, spell, tabSize = 4, onSpell, onPickWordList, project, projectName, generated, appCode, appDir, writeApp, renameApp, deleteApp, onEditGenerated, native, onRun, onStop, onBuild, onDebug, debug, onClean, onSettings, onAbout, onGuide, buildLines, logLines, problems, request, onClose }) {
   // Files being typed: what the editor shows until the disk (or the design) has caught up.
   const [buffers, setBuffers] = useState({});
   const [drafts, setDrafts] = useState({});
@@ -453,6 +510,20 @@ export function CodeEditorWindow({ t, language, spell, tabSize = 4, onSpell, onP
   const [menu, setMenu] = useState(null);
   const [prefs, setPrefs] = useState(readPrefs);
   const [spellPanel, setSpellPanel] = useState(false);
+  const [side, setSide] = useState("locals");
+  const [pointForm, setPointForm] = useState(null);
+  const [byInstruction, setByInstruction] = useState(false);
+  const [notice, setNotice] = useState(null);
+  /** LVGL's own source files looked at while debugging: name -> text. */
+  const [externals, setExternals] = useState({});
+  const debugState = debug.state;
+  const debugging = debug.active;
+  const stopped = debugState?.status === "stopped";
+  // The code being debugged: the design may change meanwhile, what was built does not.
+  const built = useRef(null);
+  if (!debugging) built.current = null;
+  else built.current ??= generated;
+  const shownGenerated = built.current ?? generated;
   /** Spellers loaded so far, for suggestions in the right-click menu. */
   const spellers = useRef({});
   // What the editor checks with: null when spell checking is off.
@@ -471,11 +542,12 @@ export function CodeEditorWindow({ t, language, spell, tabSize = 4, onSpell, onP
   const toolbarRef = useRef(null);
   // The bars exist once the window is open: a callback ref says so.
   const [barsReady, setBarsReady] = useState(false);
+  const debugBarRef = useRef(null);
   const toolbarReady = (element) => {
     toolbarRef.current = element;
     if (!!element !== barsReady) setBarsReady(!!element);
   };
-  const minimum = useMinimumSize(barRef, toolbarRef, barsReady, language);
+  const minimum = useMinimumSize(barRef, toolbarRef, debugBarRef, barsReady, debugging, language);
   const minimumWidth = minimum.content;
   const timers = useRef(new Map());
   const applyTimer = useRef(null);
@@ -484,13 +556,13 @@ export function CodeEditorWindow({ t, language, spell, tabSize = 4, onSpell, onP
   const appFiles = useMemo(() => [...new Set([...Object.keys(appCode), ...Object.keys(buffers)])].filter((file) => file.startsWith(APP)).sort(), [appCode, buffers]);
   const generatedFiles = useMemo(() => Object.keys(generated).filter((file) => !file.startsWith("src/ui/images/") && !file.startsWith("src/ui/fonts/")).sort(), [generated]);
   const isApp = (file) => file.startsWith(APP);
-  const exists = (file) => (isApp(file) ? appFiles.includes(file) : file in generated);
+  const exists = (file) => (isApp(file) ? appFiles.includes(file) : file in shownGenerated || file in externals);
   const name = exists(current) ? current : appFiles[0] ?? generatedFiles[0] ?? "src/app/app.c";
   const tabs = opened.filter(exists);
   if (!tabs.includes(name)) tabs.push(name);
 
-  const textOf = (file) => (isApp(file) ? buffers[file] ?? appCode[file] ?? "" : drafts[file] ?? generated[file] ?? "");
-  const editable = (file) => (isApp(file) ? !!appDir && appFiles.includes(file) : isEditableCode(file));
+  const textOf = (file) => (isApp(file) ? buffers[file] ?? appCode[file] ?? "" : file in externals ? externals[file] : (debugging ? null : drafts[file]) ?? shownGenerated[file] ?? "");
+  const editable = (file) => !debugging && !(file in externals) && (isApp(file) ? !!appDir && appFiles.includes(file) : isEditableCode(file));
   const items = useMemo(() => {
     const described = new Map();
     for (const vm of viewModels(project)) {
@@ -590,6 +662,67 @@ export function CodeEditorWindow({ t, language, spell, tabSize = 4, onSpell, onP
     await flush();
     if (!running) onRun();
   };
+  /* ------------------------------------------------------------- debugging */
+  const startDebug = async (options = {}) => {
+    await flush();
+    setNotice(null);
+    if (!running) onDebug(options);
+  };
+  const session = () => debug.session();
+  const step = (how) => (stopped ? void session()?.step(how, byInstruction) : void startDebug({ entry: true }));
+  const here = () => ({ file: name, line: pane.current?.caretLine() ?? 1 });
+  const runTo = (place) => (stopped ? void session()?.runTo(place) : void startDebug({ to: place }));
+  const setNext = async (place) => {
+    const problem = await session()?.setNext(place);
+    setNotice(problem === "function" ? t("debug.nextOutside") : problem ?? null);
+  };
+  /** Shows a place of the code; a file of LVGL is read from its installed sources first. */
+  const show = async (file, line) => {
+    if (!file) return;
+    if (!exists(file) && file.startsWith("lvgl/")) {
+      try {
+        const text = await host.debugSource(debug.version, file.slice(5));
+        setExternals((old) => ({ ...old, [file]: text }));
+      } catch (error) {
+        setNotice(String(error?.message ?? error));
+        return;
+      }
+    }
+    open(file, line);
+  };
+  const location = debugState?.location ?? null;
+  const locationKey = stopped && location?.file ? `${location.file}:${location.line}:${debugState.frames[debugState.frame]?.addr}` : "";
+  useEffect(() => {
+    if (locationKey) void show(location.file, location.line);
+    setNotice(null);
+    // Once for every stop, or frame chosen.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [locationKey]);
+  // The panels: the call stack comes forward at the first stop; the output when it is over.
+  const everStopped = useRef(false);
+  useEffect(() => {
+    if (!debugging) {
+      everStopped.current = false;
+      setBottom((tab) => (["stack", "threads", "immediate"].includes(tab) ? "log" : tab));
+      setByInstruction(false);
+      setExternals((old) => (Object.keys(old).length ? {} : old));
+    } else if (stopped && !everStopped.current) {
+      everStopped.current = true;
+      setBottom((tab) => (tab === "points" ? tab : "stack"));
+    }
+  }, [debugging, stopped]);
+  const sideShown = debugging && prefs.bottom ? side : "";
+  useEffect(() => {
+    void session()?.setViews(["registers", "disassembly", "memory"].filter((view) => view === sideShown || (view === "disassembly" && byInstruction)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sideShown, byInstruction, debugging]);
+  const marksOfPoints = useMemo(() => debug.points
+    .filter((point) => point.kind === "line" && point.file === name)
+    .map((point) => ({
+      line: debug.lineOf(point),
+      kind: !point.enabled ? "off" : debugState?.points[point.id]?.error ? "unbound" : point.condition || point.hits > 1 || point.log ? "special" : "on",
+    })), [debug.points, debugState?.points, name]);
+  const exec = useMemo(() => (stopped && location?.file === name ? { line: location.line, kind: debugState.frame === 0 ? "next" : "caller" } : null), [stopped, location?.file, location?.line, debugState?.frame, name]);
   const stop = () => {
     if (running) onStop();
   };
@@ -608,6 +741,7 @@ export function CodeEditorWindow({ t, language, spell, tabSize = 4, onSpell, onP
   const closeTab = (file) => {
     const list = tabs.filter((item) => item !== file);
     setOpened(list);
+    setExternals(({ [file]: _gone, ...rest }) => rest);
     if (file === name) setCurrent(list[list.length - 1] ?? "src/app/app.c");
   };
   const fullName = (value) => (value.trim().startsWith(APP) ? value.trim() : `${APP}${value.trim()}`);
@@ -630,6 +764,7 @@ export function CodeEditorWindow({ t, language, spell, tabSize = 4, onSpell, onP
         await flush();
         await renameApp(from, path);
         pane.current?.rename(from, path);
+        debug.renameFile(from, path);
         setOpened((list) => list.map((item) => (item === from ? path : item)));
         if (current === from) setCurrent(path);
       }
@@ -651,6 +786,7 @@ export function CodeEditorWindow({ t, language, spell, tabSize = 4, onSpell, onP
     try {
       await deleteApp(file);
       pane.current?.forget(file);
+      debug.removeFile(file);
       closeTab(file);
     } catch (error) {
       setSaveState({ kind: "error", text: String(error?.message ?? error) });
@@ -679,16 +815,17 @@ export function CodeEditorWindow({ t, language, spell, tabSize = 4, onSpell, onP
   });
   /**
    * Moving a splitter: the file list's width ("treeWidth", sign 1) or the bottom panel's height
-   * ("bottomHeight", sign -1). The pointer is captured by the splitter, so it works the same in the
+   * ("bottomHeight", or "debugHeight" while debugging, sign -1), or the width of the debugger's
+   * left panels ("sideWidth"). The pointer is captured by the splitter, so it works the same in the
    * editor's own window and inline; the code keeps room enough.
    */
   const beginSplit = (field, sign) => (start) => {
     if (start.button !== 0) return;
     start.preventDefault();
     const bar = start.currentTarget;
-    const across = field === "treeWidth";
+    const across = field !== "bottomHeight" && field !== "debugHeight";
     const room = across ? bar.parentElement.clientWidth - 300 : bar.parentElement.clientHeight - 260;
-    const [low, high] = across ? TREE_WIDTH : BOTTOM_HEIGHT;
+    const [low, high] = field === "treeWidth" ? TREE_WIDTH : field === "sideWidth" ? SIDE_WIDTH : BOTTOM_HEIGHT;
     const limit = [low, Math.max(low, Math.min(high, room))];
     const from = prefs[field];
     let latest = from;
@@ -739,7 +876,22 @@ export function CodeEditorWindow({ t, language, spell, tabSize = 4, onSpell, onP
     autoIndent: { id: "autoIndent", icon: "autoIndent", label: t("editor.tb.autoIndent"), keys: "Shift+Alt+F", disabled: !canEdit, run: () => p()?.autoIndent() },
     outdent: { id: "outdent", icon: "outdent", label: t("editor.tb.outdent"), keys: "Ctrl+[", disabled: !canEdit, run: () => p()?.outdent() },
     build: { id: "build", icon: "hammer", label: t("editor.tb.build"), keys: "Ctrl+B", disabled: running, run: () => void build() },
-    run: { id: "run", icon: "run", label: t("editor.run"), keys: "F5", disabled: running, run: () => void run() },
+    run: { id: "run", icon: "run", label: t("debug.without"), keys: "Ctrl+F5", disabled: running, run: () => void run() },
+    debug: { id: "debug", icon: "bug", label: t("debug.start"), keys: "F5", disabled: running, run: () => void startDebug() },
+    resume: { id: "resume", icon: "resume", label: t("debug.continue"), keys: "F5", disabled: !stopped, run: () => void session()?.resume() },
+    pause: { id: "pause", icon: "pause", label: t("debug.pause"), keys: "Ctrl+Alt+Pause", disabled: debugState?.status !== "running", run: () => void session()?.pause() },
+    stopDebug: { id: "stopDebug", icon: "stop", label: t("debug.stop"), keys: "Shift+F5", disabled: !debugging, run: stop },
+    restart: { id: "restart", icon: "restart", label: t("debug.restart"), keys: "Ctrl+Shift+F5", disabled: !stopped && debugState?.status !== "running", run: () => void session()?.restart().catch((error) => setNotice(error.message)) },
+    showNext: { id: "showNext", icon: "debugNext", label: t("debug.showNext"), keys: "Alt+Num *", disabled: !stopped || !location?.file, run: () => void show(location.file, location.line) },
+    stepInto: { id: "stepInto", icon: "stepInto", label: t("debug.stepInto"), keys: "F11", disabled: debugging ? !stopped : running, run: () => step("into") },
+    stepOver: { id: "stepOver", icon: "stepOver", label: t("debug.stepOver"), keys: "F10", disabled: debugging ? !stopped : running, run: () => step("over") },
+    stepOut: { id: "stepOut", icon: "stepOut", label: t("debug.stepOut"), keys: "Shift+F11", disabled: !stopped, run: () => step("out") },
+    runToCursor: { id: "runToCursor", icon: "runToCursor", label: t("debug.runToCursor"), keys: "Ctrl+F10", disabled: debugging ? !stopped : running, run: () => runTo(here()) },
+    setNext: { id: "setNext", icon: "setNext", label: t("debug.setNext"), keys: "Ctrl+Shift+F10", disabled: !stopped, run: () => void setNext(here()) },
+    byInstruction: { id: "byInstruction", icon: "stepInstruction", label: t("debug.byInstruction"), pressed: byInstruction, run: () => { setByInstruction(!byInstruction); if (!byInstruction) setSide("disassembly"); } },
+    hex: { id: "hex", icon: "hex", label: t("debug.hex"), pressed: !!debugState?.hex, disabled: !stopped, run: () => void session()?.setHex(!debugState.hex) },
+    breakpoint: { id: "breakpoint", icon: "breakpoint", label: t("debug.toggle"), keys: "F9", run: () => debug.toggle(name, here().line) },
+    clearPoints: { id: "clearPoints", icon: "pointsClear", label: t("debug.clearPoints"), keys: "Ctrl+Shift+F9", disabled: !debug.points.length, run: () => debug.clear() },
     stop: { id: "stop", icon: "stop", label: t("editor.tb.stop"), keys: "Shift+F5", disabled: !running, run: stop },
     clean: { id: "clean", icon: "broom", label: t("editor.clean"), disabled: running, run: onClean },
     smaller: { id: "fontSmaller", icon: "zoomOut", label: t("editor.tb.smaller"), disabled: prefs.font <= FONT_SIZES[0], run: () => fontStep(-1) },
@@ -761,7 +913,18 @@ export function CodeEditorWindow({ t, language, spell, tabSize = 4, onSpell, onP
       if (!command.disabled) command.run();
     };
     if (event.key === "Escape") return event.stopPropagation();
-    if (event.key === "F5") return take(event.shiftKey ? cmd.stop : cmd.run);
+    // The keys of the usual desktop debuggers.
+    if (event.key === "F5") {
+      if (mod && event.shiftKey) return take(cmd.restart);
+      if (event.shiftKey) return take(cmd.stop);
+      if (mod) return take(cmd.run);
+      return take(debugging ? cmd.resume : cmd.debug);
+    }
+    if (event.key === "F9") return take(mod && event.shiftKey ? cmd.clearPoints : cmd.breakpoint);
+    if (event.key === "F10") return take(mod ? (event.shiftKey ? cmd.setNext : cmd.runToCursor) : cmd.stepOver);
+    if (event.key === "F11") return take(event.shiftKey ? cmd.stepOut : cmd.stepInto);
+    if (["Pause", "Cancel"].includes(event.key) && mod && event.altKey) return take(cmd.pause);
+    if (event.altKey && event.code === "NumpadMultiply") return take(cmd.showNext);
     if (event.key === "F1") return take({ run: onGuide });
     if (mod && letter === "s") return take(cmd.save);
     if (mod && letter === "h") return take(cmd.replace);
@@ -769,6 +932,19 @@ export function CodeEditorWindow({ t, language, spell, tabSize = 4, onSpell, onP
     if (mod || event.key === "Delete" || event.key.startsWith("Arrow")) event.stopPropagation();
     return undefined;
   };
+  const keysNow = useRef(keys);
+  keysNow.current = keys;
+  // The focus is on nothing after a button it was on is gone or off: F5, F10 and F11 still work.
+  const keyCatcher = useCallback((element) => {
+    const win = element.ownerDocument.defaultView;
+    const key = (event) => {
+      const own = element.closest("[data-dialog]");
+      const covered = [...element.ownerDocument.querySelectorAll("[data-dialog]")].some((other) => other !== own && !other.contains(own));
+      if (event.target === element.ownerDocument.body && !covered && /^F(5|9|10|11)$/.test(event.key)) keysNow.current(event);
+    };
+    win.addEventListener("keydown", key, true);
+    return () => win.removeEventListener("keydown", key, true);
+  }, []);
   const viewModelOf = (word) => viewModels(project).find((vm) => word.startsWith(`${vmPrefix(vm)}_`));
   const codeMenu = (event) => {
     const word = pane.current?.wordAtCaret() ?? "";
@@ -782,13 +958,23 @@ export function CodeEditorWindow({ t, language, spell, tabSize = 4, onSpell, onP
       { id: "addWord", icon: "add", label: t("spell.addWord", { word: wrong.word }), run: () => addWord(wrong.word) },
       "-",
     ] : [];
+    const place = { file: name, line: pane.current?.lineAt(event.clientX, event.clientY) ?? 1 };
+    const expression = pane.current?.expressionAt(event.clientX, event.clientY) ?? "";
+    const debugItems = [
+      { ...cmd.breakpoint, run: () => debug.toggle(place.file, place.line) },
+      { id: "pointSettings", icon: "settings", label: t("debug.pointSettings"), run: () => { setPointForm(debug.ensure(place.file, place.line)); showOutput("points"); } },
+      { ...cmd.runToCursor, run: () => runTo(place) },
+      stopped && { ...cmd.setNext, run: () => void setNext(place) },
+      expression && { id: "addWatch", icon: "watch", label: t("debug.watchThis", { expr: expression }), run: () => { debug.watch(expression); setSide("watch"); } },
+      "-",
+    ];
     const dictionary = [{ id: "dictionary", icon: "spellBook", label: t("spell.dictionaryMenu"), run: () => setSpellPanel(true) }, { ...spellTool, id: "spellToggle", label: t(spell.enabled ? "spell.turnOff" : "spell.turnOn") }];
     setMenu({
       x: event.clientX,
       y: event.clientY,
       items: [...spelling, cmd.undo, cmd.redo, "-", cmd.cut, cmd.copy, cmd.paste, cmd.deleteText, cmd.selectAll, "-", cmd.comment, cmd.indent, cmd.outdent, cmd.autoIndent, "-", cmd.find, cmd.replace, cmd.gotoLine,
         vm && { id: "openVm", icon: "viewModel", label: t("editor.menu.openVm", { vm: vm.name }), run: () => open(`src/glue/${vmPrefix(vm)}.c`) },
-        "-", ...dictionary, "-", cmd.build, cmd.run, cmd.stop],
+        "-", ...debugItems, ...dictionary, "-", cmd.build, debugging ? cmd.resume : cmd.debug, cmd.run, cmd.stop],
     });
   };
   const fileMenu = (event, file) => {
@@ -810,8 +996,37 @@ export function CodeEditorWindow({ t, language, spell, tabSize = 4, onSpell, onP
     });
   };
 
+  const expressionOf = async (node) => (node.path.startsWith("watch:") && !node.path.includes("/") ? node.name : (await session()?.expressionOf(node).catch(() => null)) ?? node.name);
+  const valueMenu = (event, node) => {
+    event.preventDefault();
+    event.stopPropagation();
+    const win = event.currentTarget.ownerDocument.defaultView;
+    const on = stopped && !!node.variable;
+    setMenu({
+      x: event.clientX,
+      y: event.clientY,
+      items: [
+        { id: "copyValue", icon: "copy", label: t("debug.copyValue"), disabled: !node.value, run: () => void win.navigator.clipboard.writeText(node.value).catch(() => {}) },
+        { id: "watchValue", icon: "watch", label: t("debug.addToWatch"), disabled: !on, run: () => void expressionOf(node).then((expr) => { debug.watch(expr); setSide("watch"); }) },
+        { id: "breakOnChange", icon: "dataPoint", label: t("debug.breakOnChange"), disabled: !on, run: () => void expressionOf(node).then((expr) => { debug.addData(expr); showOutput("points"); }) },
+        { id: "viewMemory", icon: "memory", label: t("debug.viewMemory"), disabled: !on, run: () => void expressionOf(node).then((expr) => { setSide("memory"); return session()?.showMemory(/\*$/.test(node.type) ? expr : `&(${expr})`); }) },
+      ],
+    });
+  };
+  /** Why it stands still, in words. */
+  const reasonText = () => {
+    const shownNotice = notice ?? debugState?.notice;
+    if (shownNotice) return shownNotice;
+    if (debugState.status !== "stopped") return t(`debug.status.${debugState.status}`);
+    const reason = debugState.reason ?? { kind: "step" };
+    const at = location?.file ? ` · ${location.file.split("/").pop()}:${location.line}` : "";
+    return t(`debug.reason.${reason.kind}`, { ...reason, meaning: reason.meaning ?? "" }) + (reason.returned ? ` · ${t("debug.returned", { value: reason.returned })}` : "") + at;
+  };
+
   let status;
-  if (isApp(name)) {
+  if (debugging) {
+    status = <span className="code-note" data-editor-status="debugging"><Icon name="lock" size={14} /> {t("debug.locked")}</span>;
+  } else if (isApp(name)) {
     if (!appDir) status = <span className="code-note" data-editor-status="nodir"><Icon name="info" size={14} /> {t("editor.noFolder")}</span>;
     else if (saveState.kind === "error") status = <span className="code-note code-note-error" data-editor-status="save-error"><Icon name="error" size={14} /> {t("editor.saveError", { text: saveState.text })}</span>;
     else status = <span className="code-note" data-editor-status={saveState.kind}><Icon name="save" size={14} /> {saveState.kind === "saved" ? t("editor.saved", { time: saveState.at }) : saveState.kind === "saving" ? t("editor.saving") : t("editor.autosave")} <span className="editor-dir" title={appDir}>{appDir}</span></span>;
@@ -860,8 +1075,20 @@ export function CodeEditorWindow({ t, language, spell, tabSize = 4, onSpell, onP
     [cmd.find, cmd.replace, cmd.gotoLine],
     [cmd.comment, cmd.indent, cmd.outdent, cmd.autoIndent],
     [spellTool, { id: "dictionary", icon: "spellBook", label: t("spell.dictionaryMenu"), pressed: spellPanel, run: () => setSpellPanel((value) => !value) }],
-    [cmd.build, cmd.run, cmd.stop, cmd.clean],
+    [cmd.build, cmd.debug, cmd.run, cmd.stop, cmd.clean],
+    [cmd.breakpoint],
     [filesTool, bottomTool],
+  ];
+
+  const bottomTab = (id, icon, label, extra = null) => (
+    <button type="button" key={id} data-editor-bottom={id} className={bottom === id && prefs.bottom ? "active" : undefined} title={label} aria-label={label} onPointerDown={(event) => event.preventDefault()} onClick={() => showOutput(id)}><Icon name={icon} /> <span className="tab-name">{label}</span>{extra}</button>
+  );
+  const debugGroups = [
+    [cmd.resume, cmd.pause, cmd.stopDebug, cmd.restart],
+    [cmd.showNext, cmd.stepInto, cmd.stepOver, cmd.stepOut],
+    [cmd.runToCursor, cmd.setNext],
+    [cmd.byInstruction, cmd.hex],
+    [cmd.clearPoints],
   ];
 
   const nameInput = (from) => (
@@ -919,15 +1146,17 @@ export function CodeEditorWindow({ t, language, spell, tabSize = 4, onSpell, onP
     if (list) list.scrollTop = list.scrollHeight;
   }, [bottom, lastCount]);
   const close = () => {
+    // Without this window a program under the debugger could not go on or be stopped.
+    if (debugging) onStop();
     void flush();
     onClose();
   };
   return (
     <Dialog title={t("editor.title", { name: projectName })} icon="codeEditor" onClose={close} id="editor" width={1280} height={800} bare standsFree keepOnEscape ownGrip>
-      <div className="editor-window" data-editor="" data-min-width={minimumWidth || undefined} style={{ "--editor-font": `${prefs.font}px`, minWidth: minimumWidth || undefined, minHeight: MIN_HEIGHT }} onKeyDown={keys}>
+      <div className="editor-window" ref={keyCatcher} data-editor="" data-min-width={minimumWidth || undefined} style={{ "--editor-font": `${prefs.font}px`, minWidth: minimumWidth || undefined, minHeight: MIN_HEIGHT }} onKeyDown={keys}>
         <div className="editor-bar" data-window-drag="" ref={barRef}>
           <span className="editor-bar-title" data-dialog-title=""><Icon name="codeEditor" /><span>{t("editor.title", { name: projectName })}</span></span>
-          <span className="editor-state" data-editor-native={native}>{native === "building" ? t("status.building") : native === "running" ? t("status.native") : ""}</span>
+          <span className="editor-state" data-editor-native={native}>{native === "building" ? t("status.building") : debugging ? t("debug.title") : native === "running" ? t("status.native") : ""}</span>
           <span className="guide-bar-gap" />
           <button type="button" className="editor-tool" data-editor-command="guide" title={`${t("guide.editor")} (F1)`} onPointerDown={(event) => event.preventDefault()} onClick={onGuide}><Icon name="guide" size={16} /><span>{t("editor.tb.guide")}</span></button>
           <button type="button" className="editor-tool" data-editor-command="settings" title={t("cmd.preferences")} onPointerDown={(event) => event.preventDefault()} onClick={onSettings}><Icon name="settings" size={16} /><span>{t("editor.tb.settings")}</span></button>
@@ -939,6 +1168,12 @@ export function CodeEditorWindow({ t, language, spell, tabSize = 4, onSpell, onP
             <span className={group[0].id === "files" ? "editor-tool-group editor-tool-end" : "editor-tool-group"} key={index}>{group.map((command) => tool(command, { iconOnly: true }))}</span>
           ))}
         </div>
+        {debugging && (
+          <div className="editor-toolbar debug-toolbar" role="toolbar" aria-label={t("debug.title")} data-debug-toolbar="" ref={debugBarRef}>
+            {debugGroups.map((group, index) => <span className="editor-tool-group" key={index}>{group.map((command) => tool(command, { iconOnly: true }))}</span>)}
+            <span className="debug-reason" data-flexible="" data-debug-reason={debugState.status} data-kind={notice ?? debugState.notice ? "notice" : stopped ? debugState.reason?.kind : undefined} title={reasonText()}><Icon name={stopped ? "pause" : "run"} size={14} /><span>{reasonText()}</span></span>
+          </div>
+        )}
         <div className={prefs.files ? "editor-main" : "editor-main no-files"} style={{ gridTemplateColumns: prefs.files ? `${prefs.treeWidth}px 5px minmax(0, 1fr)` : "28px minmax(0, 1fr)" }}>
           {!prefs.files && (
             <button type="button" className="panel-strip editor-strip" data-editor-expand="files" title={t("editor.tb.filesShow")} aria-label={t("editor.tb.filesShow")} onClick={toggleFiles}>
@@ -980,7 +1215,12 @@ export function CodeEditorWindow({ t, language, spell, tabSize = 4, onSpell, onP
               tabSize={tabSize}
               items={items}
               focus={focus}
-              actions={{ save: () => void flush(), run: () => void run(), stop, gotoLine: () => p()?.gotoLine() }}
+              points={marksOfPoints}
+              exec={exec}
+              onToggle={debug.toggle}
+              onPeek={async (expression) => (stopped ? session()?.peek(expression) : null)}
+              onShift={debug.shift}
+              actions={{ save: () => void flush(), gotoLine: () => p()?.gotoLine() }}
               onChange={change}
               onInfo={setInfo}
               onLeave={settle}
@@ -988,43 +1228,69 @@ export function CodeEditorWindow({ t, language, spell, tabSize = 4, onSpell, onP
             />
           </div>
         </div>
-        {prefs.bottom && <div className="splitter h editor-splitter" data-editor-splitter="bottom" role="separator" aria-orientation="horizontal" onPointerDown={beginSplit("bottomHeight", -1)} />}
-        <div className={prefs.bottom ? "editor-bottom" : "editor-bottom folded"} data-editor-bottom-panel={prefs.bottom ? "open" : "folded"} style={prefs.bottom ? { flexBasis: prefs.bottomHeight } : undefined}>
-          <div className="bottom-tabs">
-            <button type="button" data-editor-bottom="build" className={bottom === "build" && prefs.bottom ? "active" : undefined} onClick={() => showOutput("build")}><Icon name="hammer" /> {t("panel.build")}</button>
-            <button type="button" data-editor-bottom="log" className={bottom === "log" && prefs.bottom ? "active" : undefined} onClick={() => showOutput("log")}><Icon name="log" /> {t("editor.output")}</button>
-            <button type="button" data-editor-bottom="problems" className={bottom === "problems" && prefs.bottom ? "active" : undefined} onClick={() => showOutput("problems")}>
-              <Icon name="problems" /> {t("panel.problems")}
-              {codeProblems.length > 0 && <b className="problem-count" data-errors={codeProblems.some((item) => item.severity === "error") ? "" : undefined}>{codeProblems.length}</b>}
-            </button>
-            <button type="button" className="mini bottom-fold" data-editor-fold="bottom" title={t(prefs.bottom ? "editor.tb.bottomHide" : "editor.tb.bottomShow")} aria-label={t(prefs.bottom ? "editor.tb.bottomHide" : "editor.tb.bottomShow")} onClick={toggleBottom}><Icon name={prefs.bottom ? "foldBottom" : "unfoldBottom"} size={16} /></button>
-          </div>
-          {!prefs.bottom ? null : bottom === "problems" ? (
-            <div className="editor-list" data-editor-problems="" ref={listRef}>
-              {codeProblems.length === 0 && <div className="problems-empty"><Icon name="check" /> {t("problem.none")}</div>}
-              {codeProblems.map((problem, index) => (
-                <button type="button" key={index} className="editor-problem" data-editor-problem={`${problem.file}:${problem.line}`} onClick={() => open(problem.file, problem.line)}>
-                  <Icon name={problem.severity === "error" ? "error" : "warning"} size={13} />
-                  <span className="editor-where">{problem.file}:{problem.line}</span>
-                  <span>{problem.text}</span>
-                </button>
-              ))}
-            </div>
-          ) : (
-            <div className="editor-list log-list" data-editor-output={bottom} ref={listRef}>
-              {outputLines.map((line, index) => {
-                const found = bottom === "build" ? parseBuildProblems([line.text])[0] : null;
-                return found?.file ? (
-                  <button type="button" key={index} className={`log-line editor-jump ${line.kind ?? ""}`} onClick={() => open(found.file, found.line)}>
-                    <time>{line.time}</time><span>{line.text}</span>
-                  </button>
-                ) : (
-                  <div className={`log-line ${line.kind ?? ""}`} key={index}><time>{line.time}</time><span>{line.text}</span></div>
-                );
-              })}
-            </div>
+        {prefs.bottom && <div className="splitter h editor-splitter" data-editor-splitter="bottom" role="separator" aria-orientation="horizontal" onPointerDown={beginSplit(debugging ? "debugHeight" : "bottomHeight", -1)} />}
+        <div className="editor-bottoms" style={prefs.bottom ? { flex: `0 0 ${debugging ? prefs.debugHeight : prefs.bottomHeight}px` } : { flex: "0 0 auto" }}>
+          {debugging && prefs.bottom && (
+            <>
+              <div className="editor-bottom debug-side" data-debug-side="" style={{ width: prefs.sideWidth, maxWidth: "calc(100% - 385px)" }}>
+                <div className="bottom-tabs few">
+                  {DEBUG_LEFT.map(([id, icon]) => (
+                    <button type="button" key={id} data-debug-tab={id} className={side === id ? "active" : undefined} title={t(`debug.tab.${id}`)} aria-label={t(`debug.tab.${id}`)} onPointerDown={(event) => event.preventDefault()} onClick={() => setSide(id)}><Icon name={icon} /> <span className="tab-name">{t(`debug.tab.${id}`)}</span></button>
+                  ))}
+                </div>
+                {side === "locals" && <LocalsPanel t={t} state={debugState} session={session} onMenu={valueMenu} />}
+                {side === "watch" && <WatchPanel t={t} state={debugState} session={session} watches={debug.watches} onAdd={debug.watch} onChange={debug.rewatch} onMenu={valueMenu} />}
+                {side === "registers" && <RegistersPanel t={t} state={debugState} session={session} />}
+                {side === "memory" && <MemoryPanel t={t} state={debugState} session={session} />}
+                {side === "disassembly" && <DisassemblyPanel t={t} state={debugState} lineText={(file, line) => (file && exists(file) ? textOf(file).split("\n")[line - 1]?.trim() : file) ?? ""} onOpen={(file, line) => void show(file, line)} />}
+              </div>
+              <div className="splitter editor-splitter" data-editor-splitter="side" role="separator" aria-orientation="vertical" onPointerDown={beginSplit("sideWidth", 1)} />
+            </>
           )}
+          <div className={prefs.bottom ? "editor-bottom" : "editor-bottom folded"} data-editor-bottom-panel={prefs.bottom ? "open" : "folded"}>
+            <div className="bottom-tabs many">
+              {DEBUG_RIGHT.filter(([id]) => debugging || id === "points").map(([id, icon]) => bottomTab(id, icon, t(`debug.tab.${id}`)))}
+              {bottomTab("build", "hammer", t("panel.build"))}
+              {bottomTab("log", "log", t("editor.output"))}
+              {bottomTab("problems", "problems", t("panel.problems"), codeProblems.length > 0 && <b className="problem-count" data-errors={codeProblems.some((item) => item.severity === "error") ? "" : undefined}>{codeProblems.length}</b>)}
+              <button type="button" className="mini bottom-fold" data-editor-fold="bottom" title={t(prefs.bottom ? "editor.tb.bottomHide" : "editor.tb.bottomShow")} aria-label={t(prefs.bottom ? "editor.tb.bottomHide" : "editor.tb.bottomShow")} onClick={toggleBottom}><Icon name={prefs.bottom ? "foldBottom" : "unfoldBottom"} size={16} /></button>
+            </div>
+            {!prefs.bottom ? null : bottom === "points" ? (
+              <PointsPanel t={t} points={debug.points} state={debugState} lineOf={debug.lineOf} editing={pointForm} onEditing={setPointForm} onUpdate={debug.update} onRemove={debug.remove} onClear={debug.clear} onEnableAll={debug.enableAll} onAddFunction={debug.addFunction} onOpen={(file, line) => void show(file, line)} />
+            ) : debugging && bottom === "stack" ? (
+              <StackPanel t={t} state={debugState} onFrame={(level) => void session()?.selectFrame(level)} />
+            ) : debugging && bottom === "threads" ? (
+              <ThreadsPanel t={t} state={debugState} onThread={(id) => void session()?.selectThread(id)} />
+            ) : debugging && bottom === "immediate" ? (
+              <ImmediatePanel t={t} state={debugState} session={session} />
+            ) : bottom === "problems" ? (
+              <div className="editor-list" data-editor-problems="" ref={listRef}>
+                {codeProblems.length === 0 && <div className="problems-empty"><Icon name="check" /> {t("problem.none")}</div>}
+                {codeProblems.map((problem, index) => (
+                  <button type="button" key={index} className="editor-problem" data-editor-problem={`${problem.file}:${problem.line}`} onClick={() => open(problem.file, problem.line)}>
+                    <Icon name={problem.severity === "error" ? "error" : "warning"} size={13} />
+                    <span className="editor-where">{problem.file}:{problem.line}</span>
+                    <span>{problem.text}</span>
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <div className="editor-list log-list" data-editor-output={bottom} ref={listRef}>
+                {outputLines.map((line, index) => {
+                  const found = bottom === "build" ? parseBuildProblems([line.text])[0] : null;
+                  return found?.file ? (
+                    <button type="button" key={index} className={`log-line editor-jump ${line.kind ?? ""}`} onClick={() => open(found.file, found.line)}>
+                      <time>{line.time}</time><span>{line.text}</span>
+                    </button>
+                  ) : (
+                    <div className={`log-line ${line.kind ?? ""}`} key={index}><time>{line.time}</time><span>{line.text}</span></div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
         </div>
+        <FrontOnStop stopped={stopped} />
         <WindowMinimum width={minimumWidth ? minimumWidth + minimum.frame : 0} height={MIN_HEIGHT} />
         <div className="statusbar editor-statusbar" data-editor-statusbar="">
           <span className="status-cell editor-status-note">{status}</span>

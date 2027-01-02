@@ -26,7 +26,8 @@
     "tutorial:video": "node scripts/tutorial-video.mjs",
     "test": "node test/run.mjs",
     "build:e2e": "node scripts/build-e2e.mjs",
-    "test:gui": "node scripts/build-e2e.mjs && node test/gui.mjs"
+    "test:gui": "node scripts/build-e2e.mjs && node test/gui.mjs",
+    "test:debugger": "node scripts/build-e2e.mjs && node test/debugger-gui.mjs"
   },
   "dependencies": {
     "@codemirror/lang-cpp": "^6.0.3",

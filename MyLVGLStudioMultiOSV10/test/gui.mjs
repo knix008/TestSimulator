@@ -81,6 +81,9 @@ await launch();
 const js = (expression) => page.evaluate(expression);
 const shot = async (name) => fs.writeFileSync(path.join(shots, `${name}.png`), await page.screenshot());
 const center = async (selector) => {
+  // What is in a side panel's other tab is brought into view first, as a person would.
+  const hidden = await js(`(() => { const e = document.querySelector(${JSON.stringify(selector)}); const panel = e?.closest("[data-panel][hidden]"); if (!panel) return false; window.__mls.showPanelTab(panel.closest(".left-col") ? "left" : "right", panel.dataset.panel); return true; })()`);
+  if (hidden) await sleep(80);
   const point = await locate(selector);
   // A scroll reaches hit testing a frame later than it reaches the page.
   await sleep(50);
@@ -1250,7 +1253,7 @@ await step("The compiler can be installed from the LVGL manager, after showing t
   await click('[data-command="manager"]');
   await page.until('document.querySelector("[data-action=install-tools]")', 15000);
   assert.equal(await js('document.querySelector("[data-action=install-tools]").disabled'), !!tools.gcc, "the button is for a PC without the compiler");
-  await click('[data-dialog="manager"] footer button');
+  await clickWhenStill('[data-dialog="manager"] footer button');
   await page.until("!document.querySelector('[data-dialog=\"manager\"]')", 3000);
 });
 
@@ -1365,7 +1368,7 @@ await step("Downloading LVGL shows what, how far and how long in a window of its
   await click('[data-command="manager"]');
   await page.until('document.querySelector(\'[data-version="9.5.0"] [data-action="install"]\')', 15000);
   assert.equal(await js('document.querySelector(\'[data-version="9.5.0"] [data-action="install"]\').disabled'), true, "one download at a time");
-  await click('[data-dialog="manager"] footer button');
+  await clickWhenStill('[data-dialog="manager"] footer button');
   await page.until('!document.querySelector("[data-dialog=manager]")', 3000);
   await click('[data-status="lvgl"]');
   await page.until('document.querySelector("[data-dialog=lvgl-progress]")', 3000);
@@ -1433,7 +1436,7 @@ await step("Settings: what was downloaded can be downloaded again, after asking"
     await page.until('document.querySelector(\'[data-again="tools:sdl2"]\') && document.querySelector(\'[data-again="lvgl:9.2.2"]\')', 3000);
   };
   await open();
-  assert.deepEqual(await js("Array.from(document.querySelectorAll('[data-again-row]')).map((e) => e.dataset.againRow)"), ["mingw64", "sdl2", "9.6.0", "9.2.2"]);
+  assert.deepEqual(await js("Array.from(document.querySelectorAll('[data-again-row]')).map((e) => e.dataset.againRow)"), ["mingw64", "sdl2", "gdb", "9.6.0", "9.2.2"]);
   // Every package is named.
   assert.match(await js('document.querySelector("[data-again-row=mingw64]").textContent'), /GCC 16\.2\.0.*CMake.*Ninja/);
   assert.match(await js('document.querySelector("[data-again-row=sdl2]").textContent'), /SDL2 2\.32\.10/);
@@ -1997,6 +2000,8 @@ await step("The pointer's shape says what a press would do", async () => {
 
 await step("Explorer: the project's files as a tree, and each one opens", async () => {
   assert.equal(await js('document.querySelector("[data-panel-title=explorer]").textContent'), "탐색기");
+  await click('[data-panel-tab="explorer"]');
+  await sleep(80);
   const list = await js("Array.from(document.querySelectorAll('[data-explorer]')).map((e) => e.dataset.explorer)");
   for (const name of ["CMakeLists.txt", "config/lv_conf.h", "src/main.c", "src/ui/ui.c", "src/ui/ui.h"]) assert.ok(list.includes(name), name);
   assert.ok(list.some((name) => name.endsWith(".mylvgl")), "no project file");
@@ -2035,24 +2040,14 @@ await step("Explorer: the project's files as a tree, and each one opens", async 
   assert.ok((await js("document.querySelectorAll('[data-explorer^=\"src/ui/screens/\"]').length")) > 0);
   await click('[data-command="code"]');
   await sleep(80);
-  // The parts of the panel fold, keeping their titles; the divider moves.
+  // The controls are in the other tab, and have the whole height too.
   const height = (name) => js(`document.querySelector("[data-panel=${name}]").getBoundingClientRect().height`);
-  const full = await height("palette");
-  await click('[data-collapse="explorer"]');
+  const full = await height("explorer");
+  await click('[data-panel-tab="palette"]');
   await sleep(80);
-  assert.ok((await height("explorer")) < 40, "the explorer did not fold");
-  assert.ok((await height("palette")) > full, "the controls did not take the room");
-  assert.ok(await js("!!document.querySelector('[data-panel-title=explorer] .panel-title-text') && !!document.querySelector('[data-collapse=explorer]')"));
-  await click('[data-collapse="explorer"]');
-  await sleep(80);
-  const tall = await height("explorer");
-  const divider = await center('[data-splitter="explorer"]');
-  await drag(divider, { x: divider.x, y: divider.y + 40 });
-  await sleep(60);
-  assert.ok(Math.abs((await height("explorer")) - (tall + 40)) <= 2, "the divider did not move");
-  const back = await center('[data-splitter="explorer"]');
-  await drag(back, { x: back.x, y: back.y - 40 });
-  await sleep(60);
+  assert.equal(await height("explorer"), 0, "both tabs are in sight");
+  assert.equal(await height("palette"), full);
+  assert.equal(await js("document.querySelector('[data-splitter=explorer]')"), null, "there is still a divider");
 });
 
 await step("Every button with words in a popup has an icon", async () => {
@@ -2136,28 +2131,60 @@ await step("Panels can be resized by their splitters", async () => {
   assert.ok(Math.abs((await height()) - (lower + 30)) <= 2);
 });
 
-await step("The component tree is above the attributes on the right, with a divider that moves", async () => {
-  const rect = (name) => js(`(() => { const r = document.querySelector("[data-panel=${name}]").getBoundingClientRect(); return { left: r.left, top: r.top, bottom: r.bottom, height: r.height }; })()`);
-  const [treeBox, attributesBox, paletteBox] = [await rect("tree"), await rect("attributes"), await rect("palette")];
-  assert.ok(treeBox.left > paletteBox.left + 400, "the tree is not on the right");
-  assert.ok(treeBox.bottom <= attributesBox.top, "the tree is not above the attributes");
-  assert.ok(Math.abs(treeBox.left - attributesBox.left) <= 1, "the two panels are not in one column");
-  const divider = await center('[data-splitter="tree"]');
-  await drag(divider, { x: divider.x, y: divider.y + 50 });
-  assert.ok(Math.abs((await rect("tree")).height - (treeBox.height + 50)) <= 2, "the tree did not grow");
-  assert.ok(Math.abs((await rect("attributes")).height - (attributesBox.height - 50)) <= 2, "the attributes did not shrink");
-  const moved = await center('[data-splitter="tree"]');
-  await drag(moved, { x: moved.x, y: 5 });
-  assert.ok((await rect("tree")).height >= 60, "the tree can vanish");
-  const again = await center('[data-splitter="tree"]');
-  await drag(again, { x: again.x, y: 2000 });
-  assert.ok((await rect("attributes")).height >= 60, "the attributes can vanish");
-  const back = await center('[data-splitter="tree"]');
-  await drag(back, { x: back.x, y: treeBox.bottom });
-  await sleep(100);
-  await shot("10d-right-panel");
+/** What the buttons beside a side panel look like: where they are, and what is on them. */
+const rail = (side) => js(`(() => { const col = document.querySelector(${JSON.stringify(side === "left" ? ".left-col" : ".right-col")}).getBoundingClientRect(); const top = (e) => { const r = e.getBoundingClientRect(); const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return hit === e || e.contains(hit); }; return { left: col.left, right: col.right, width: col.width, buttons: Array.from(document.querySelectorAll('[data-panel-rail="${side}"] button')).map((e) => { const r = e.getBoundingClientRect(); return { id: e.dataset.panelTab ?? "fold", active: e.classList.contains("active"), text: e.textContent.trim(), title: e.title, icon: !!e.querySelector(".icon"), seen: top(e), x: r.left, y: r.top, width: r.width, height: r.height }; }) }; })()`);
+const shownPanels = () => js("Array.from(document.querySelectorAll('.side-panel [data-panel]')).filter((e) => e.getBoundingClientRect().height > 0).map((e) => e.dataset.panel)");
+
+await step("Side panels: every section is a tab of its own, with an icon for a button", async () => {
+  for (const [side, tabs] of [["left", ["explorer", "palette"]], ["right", ["tree", "attributes"]]]) {
+    let first = null;
+    for (const tab of tabs) {
+      await click(`[data-panel-tab="${tab}"]`);
+      await sleep(80);
+      const shown = await shownPanels();
+      assert.deepEqual(shown.filter((id) => tabs.includes(id)), [tab], "not one tab at a time");
+      const box = await js(`(() => { const r = document.querySelector("[data-panel=${tab}]").getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round); })()`);
+      first ??= box;
+      assert.deepEqual(box, first, "the tabs are not the same size");
+      const { buttons, left, right } = await rail(side);
+      assert.deepEqual(buttons.map((button) => button.id), ["fold", ...tabs]);
+      assert.deepEqual(buttons.filter((button) => button.active).map((button) => button.id), [tab]);
+      for (const button of buttons) {
+        assert.ok(button.icon && button.title && button.text === "" && button.seen, `${button.id}: ${JSON.stringify(button)}`);
+        assert.equal(button.x, buttons[0].x, "the buttons are not in one line");
+        assert.deepEqual([button.width, button.height], [buttons[0].width, buttons[0].height]);
+      }
+      // On the window's edge.
+      assert.ok(side === "left" ? buttons[0].x - left < 8 : right - buttons[0].x - buttons[0].width < 8, "the buttons are not at the edge");
+      await shot(`10d-tab-${tab}`);
+    }
+  }
   const saved = JSON.parse(fs.readFileSync(path.join(data, "settings", "settings.json"), "utf8"));
-  assert.ok(typeof saved.panels.tree === "number", "the position is not saved");
+  assert.deepEqual(saved.panelTabs, { left: "palette", right: "attributes" });
+});
+
+await step("Choosing a widget shows the attributes; choosing a screen does not", async () => {
+  // The screen on the surface: the first row of the tree.
+  const first = await js("document.querySelector('[data-tree]').dataset.tree");
+  const screen = (await project()).screens.find((item) => item.id === first);
+  const widget = screen.children[0];
+  const tabs = () => js("window.__mls.panelTabs()");
+  await click('[data-panel-tab="tree"]');
+  await sleep(80);
+  await click(`[data-tree="${screen.id}"]`);
+  await sleep(100);
+  assert.equal((await tabs()).right, "tree", "a screen took the tree away");
+  await click(`[data-tree="${widget.id}"]`);
+  await sleep(100);
+  assert.equal((await tabs()).right, "attributes");
+  assert.ok((await shownPanels()).includes("attributes"));
+  // The same one again, and back in the tree it is in sight.
+  await click('[data-panel-tab="tree"]');
+  await sleep(100);
+  assert.ok(await js(`(() => { const r = document.querySelector('[data-tree="${widget.id}"]').getBoundingClientRect(); const p = document.querySelector("[data-panel=tree] .panel-body").getBoundingClientRect(); return r.top >= p.top - 1 && r.bottom <= p.bottom + 1; })()`), "the chosen row is out of sight");
+  await click(`[data-tree="${widget.id}"]`);
+  await sleep(100);
+  assert.equal((await tabs()).right, "attributes", "the chosen one did not show its attributes again");
 });
 
 await step("Every menu opens and lists its commands", async () => {
@@ -2236,28 +2263,8 @@ await step("Every toolbar icon is in colour, also when pressed", async () => {
   assert.equal(await js(`document.querySelector('[data-command="rulers"]').getAttribute("aria-pressed")`), "true");
 });
 
-await step("Folded parts keep their icon, title and unfold button; the right panel has its own fold", async () => {
-  const visible = (selector) => js(`(() => { const e = document.querySelector(${JSON.stringify(selector)}); if (!e) return false; const r = e.getBoundingClientRect(); const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return r.width > 0 && r.height > 0 && (top === e || e.contains(top) || (top && top.contains(e))); })()`);
-  const keeps = async (panel) => {
-    assert.ok(await visible(`[data-panel-title="${panel}"] .icon`), `${panel}: no icon`);
-    assert.ok(await visible(`[data-panel-title="${panel}"] .panel-title-text`), `${panel}: no title`);
-    assert.ok(await visible(`[data-collapse="${panel}"]`), `${panel}: no button`);
-  };
-  const bottom = (name) => js(`document.querySelector("[data-panel=${name}]").getBoundingClientRect().bottom`);
-  // Each of the two, and both.
-  await click('[data-collapse="tree"]');
-  await sleep(80);
-  await keeps("tree");
-  await click('[data-collapse="attributes"]');
-  await sleep(80);
-  await keeps("tree");
-  await keeps("attributes");
-  assert.ok((await bottom("attributes")) < 200, "folded panels should stack at the top");
-  await shot("11a-right-both-folded");
-  await click('[data-collapse="tree"]');
-  await sleep(80);
-  await keeps("attributes");
-  await click('[data-collapse="attributes"]');
+await step("Categories fold, and a folded side panel keeps its buttons", async () => {
+  await click('[data-panel-tab="attributes"]');
   await sleep(80);
   // The categories of the attributes, and of the palette.
   const groups = await js("Array.from(document.querySelectorAll('[data-group^=\"attr:\"]')).map((e) => e.dataset.group)");
@@ -2283,30 +2290,37 @@ await step("Folded parts keep their icon, title and unfold button; the right pan
   await click(`[data-group-toggle="${group}"]`);
   await sleep(50);
   assert.ok((await js(`document.querySelectorAll('[data-group="${group}"] [data-palette]').length`)) > 0);
-  // The whole right panel, from a button of its own.
-  assert.ok(await visible('[data-panel-title="right"] .icon') && await visible('[data-panel-title="right"] .panel-title-text'));
-  await click('[data-collapse="right"]');
-  await sleep(100);
-  assert.equal((await js("window.__mls.collapsed()")).right, true);
-  assert.ok((await js('document.querySelector(".right-col").getBoundingClientRect().width')) <= 31);
-  assert.ok(await visible('[data-expand="right"]'), "nothing unfolds it");
-  await shot("11c-right-folded");
-  await click('[data-expand="right"]');
-  await sleep(100);
-  assert.equal((await js("window.__mls.collapsed()")).right, false);
+  // A folded panel: only the buttons are left, and a tab's button unfolds it at that tab.
+  for (const [side, tabs] of [["left", ["explorer", "palette"]], ["right", ["tree", "attributes"]]]) {
+    for (const tab of tabs) {
+      await click(`[data-collapse="${side}"]`);
+      await sleep(100);
+      assert.equal((await js("window.__mls.collapsed()"))[side], true);
+      const folded = await rail(side);
+      assert.ok(folded.width <= 35, `${side} is ${folded.width} wide`);
+      assert.deepEqual(folded.buttons.map((button) => [button.id, button.seen, button.active]), ["fold", ...tabs].map((id) => [id, true, false]));
+      if (tab === tabs[0]) await shot(`11c-${side}-folded`);
+      await click(`[data-panel-tab="${tab}"]`);
+      await sleep(100);
+      assert.equal((await js("window.__mls.collapsed()"))[side], false, "the tab's button did not unfold it");
+      assert.ok((await shownPanels()).includes(tab));
+    }
+    await click(`[data-collapse="${side}"]`);
+    await sleep(80);
+    await click(`[data-expand="${side}"]`);
+    await sleep(80);
+    assert.equal((await js("window.__mls.collapsed()"))[side], false);
+  }
 });
 
-await step("Panels: title bars fold them, and the toolbar folds left, right and bottom", async () => {
-  for (const panel of ["left", "tree", "attributes"]) assert.ok(await js(`!!document.querySelector('[data-panel-title="${panel}"] .icon')`), panel);
-  assert.equal(await js('document.querySelector("[data-panel-title=left]").textContent'), "프로젝트와 콘트롤");
-  assert.equal(await js('document.querySelector("[data-panel-title=palette] .icon") !== null && document.querySelector("[data-panel-title=left] .icon").dataset.icon'), "panelProject");
-  assert.equal(await js('document.querySelector("[data-panel-title=right] .icon").dataset.icon'), "panelStructure");
-  assert.equal(await js('document.querySelector("[data-panel-title=palette]").textContent'), "콘트롤", "controls are a part of the panel");
+await step("Panels: the toolbar folds left, right and bottom", async () => {
+  for (const panel of ["explorer", "palette", "tree", "attributes"]) assert.ok(await js(`!!document.querySelector('[data-panel-title="${panel}"] .icon')`), panel);
+  assert.equal(await js('document.querySelector("[data-panel-title=palette]").textContent'), "콘트롤");
   const width = (selector) => js(`document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect().width`);
   const collapsed = () => js("window.__mls.collapsed()");
   await click('[data-collapse="left"]');
   await sleep(80);
-  assert.ok((await width(".left-col")) <= 31, "the left panel did not fold");
+  assert.ok((await width(".left-col")) <= 35, "the left panel did not fold");
   await shot("10h-panels-folded");
   await click('[data-expand="left"]');
   await sleep(80);
@@ -2318,7 +2332,7 @@ await step("Panels: title bars fold them, and the toolbar folds left, right and 
     assert.equal((await collapsed())[key], true, command);
     assert.equal(await js(`document.querySelector('[data-command="${command}"]').getAttribute("aria-pressed")`), "false", command);
   }
-  assert.ok((await width(".right-col")) <= 31);
+  assert.ok((await width(".right-col")) <= 35);
   assert.ok((await js('document.querySelector(".bottom-panel").getBoundingClientRect().height')) <= 30);
   assert.ok((await width(".viewport")) > 1000, "the surface did not take the room");
   await shot("10i-all-folded");
@@ -2326,17 +2340,6 @@ await step("Panels: title bars fold them, and the toolbar folds left, right and 
     await click(`[data-command="${command}"]`);
     await sleep(60);
   }
-  const height = (name) => js(`document.querySelector("[data-panel=${name}]").getBoundingClientRect().height`);
-  const full = await height("attributes");
-  await click('[data-collapse="tree"]');
-  await sleep(80);
-  assert.ok((await height("tree")) < 40, "the tree did not fold");
-  assert.ok((await height("attributes")) > full, "the attributes did not take the room");
-  await click('[data-collapse="tree"]');
-  await click('[data-collapse="attributes"]');
-  await sleep(80);
-  assert.ok((await height("attributes")) < 40, "the attributes did not fold");
-  await click('[data-collapse="attributes"]');
   await sleep(200);
   await click('[data-collapse="bottom"]');
   await sleep(120);
@@ -2488,9 +2491,9 @@ await step("Every window shows its icon and title", async () => {
   await click('[data-dialog="new-project"] footer button:last-child');
   await click('[data-command="manager"]');
   await check("manager");
-  await click('[data-dialog="manager"] footer button');
+  await clickWhenStill('[data-dialog="manager"] footer button');
   assert.ok(await js("!!document.querySelector('.app-title img') && !!document.querySelector('.app-title strong').textContent"), "the main window has no icon and title");
-  for (const panel of ["palette", "tree", "attributes"]) assert.ok(await js(`!!document.querySelector('[data-panel="${panel}"] h3 .icon')`), panel);
+  for (const panel of ["explorer", "palette", "tree", "attributes"]) assert.ok(await js(`!!document.querySelector('[data-panel="${panel}"] h3 .icon')`), panel);
 });
 
 await step("About and project settings open and close", async () => {
@@ -2647,7 +2650,7 @@ await step("Settings: the General tab has real settings, and they work", async (
   await choose("prefNewDevice", "wvga");
   await typeInto('[data-field="prefSnap"] input', "10");
   await click('[data-field="prefReopen"]');
-  assert.deepEqual(await js("window.__mls.general()"), { reopenLast: true, askTutorial: false, autoInstallTools: false, newVersion: "8.4.0", newDevice: "wvga", snap: 10 });
+  assert.deepEqual(await js("window.__mls.general()"), { reopenLast: true, askTutorial: false, autoInstallTools: false, newVersion: "8.4.0", newDevice: "wvga", snap: 10, tabSize: 4 });
   await click('[data-field="prefReopen"]');
   await click('[data-command="preferences-close"]');
   // New projects start with these defaults.
@@ -2847,7 +2850,7 @@ if (!skipNative) {
     await click('[data-command="confirm-yes"]');
     await page.until('document.querySelector(\'[data-version="8.4.0"] [data-action="install"]\')', 15000);
     assert.ok(!fs.existsSync(path.join(data, "settings", "lvgl", "8.4.0")));
-    await click('[data-dialog="manager"] footer button');
+    await clickWhenStill('[data-dialog="manager"] footer button');
     await click('[data-command="settings"]');
     await choose("lvglVersion", "9.6.0");
     await click('[data-command="settings-close"]');
@@ -2866,12 +2869,16 @@ await step("Settings are saved: all of them return after a restart", async () =>
   await click('[data-command="preferences-close"]');
   if ((await js("window.__mls.language()")) !== "en") await click('[data-command="language"]');
   await sleep(100);
+  await click('[data-panel-tab="explorer"]');
+  await click('[data-panel-tab="tree"]');
+  await sleep(300);
   const before = await js("({ theme: window.__mls.themeId(), start: window.__mls.start(), recent: window.__mls.recent(), language: window.__mls.language() })");
   await restart();
   await page.until("document.querySelector('[data-start-screen]')", 15000);
   await sleep(300);
   assert.equal(await js("window.__mls.themeId()"), before.theme);
   assert.equal(await js("window.__mls.language()"), "en");
+  assert.deepEqual(await js("window.__mls.panelTabs()"), { left: "explorer", right: "tree" });
   assert.deepEqual(await js("window.__mls.start()"), before.start);
   assert.deepEqual(await js("window.__mls.recent()"), before.recent);
   await shot("20-restart");
@@ -2907,7 +2914,8 @@ await step("A project file given on the command line opens", async () => {
   const file = path.join(data, "GuiApp", "GuiApp.mylvgl");
   await restart([file]);
   await page.until("window.__mls.project().name === " + JSON.stringify(JSON.parse(fs.readFileSync(file, "utf8")).name), 8000);
-  assert.equal(await js("window.__mls.showStart()"), false);
+  // The project is there a moment before the window has drawn it.
+  await page.until("window.__mls.showStart() === false", 3000);
 });
 
 await step("A damaged project file is refused with a reason", async () => {

@@ -496,7 +496,7 @@ export function StartScreen({ t, language, themeId, customThemes, start, recent,
               <span>{t("start.showOnStartup")}</span>
             </label>
             <button type="button" className="start-btn" data-start="tools-settings" onClick={() => onPreferences("start")}><Icon name="settings" /><span>{t("start.settings")}</span></button>
-            <button type="button" className="start-btn" data-start="arrange" title={t("start.arrangeTip")} onClick={arrange}><Icon name="grid" /><span>{t("start.arrange")}</span></button>
+            <button type="button" className="start-btn" data-start="arrange" title={t("start.arrangeTip")} onClick={arrange}><Icon name="gridIcon" /><span>{t("start.arrange")}</span></button>
           </div>
           <div className="start-board" ref={board}>
             {START_CARDS.map((id) => cards[id])}

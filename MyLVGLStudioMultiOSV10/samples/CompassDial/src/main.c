@@ -7,6 +7,9 @@
 #ifndef ML_HEADLESS
 #define SDL_MAIN_HANDLED
 #include <SDL.h>
+#ifdef APP_ICON
+void app_icon_set(SDL_Window * window); /* src/app_icon.c */
+#endif
 #endif
 
 #define WIDTH 360
@@ -113,6 +116,9 @@ int main(int argc, char ** argv)
         return 1;
     }
     SDL_Window * window = SDL_CreateWindow("CompassDial - LVGL 9.6.0", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, WIDTH, HEIGHT, 0);
+#ifdef APP_ICON
+    app_icon_set(window);
+#endif
     SDL_Renderer * renderer = SDL_CreateRenderer(window, -1, SDL_RENDERER_ACCELERATED);
     SDL_Texture * texture = SDL_CreateTexture(renderer, WINDOW_FORMAT, SDL_TEXTUREACCESS_STREAMING, WIDTH, HEIGHT);
     Uint32 last = SDL_GetTicks();

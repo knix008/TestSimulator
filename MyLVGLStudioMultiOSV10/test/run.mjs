@@ -19,7 +19,9 @@ import { createReporter, displayWidth, fit, formatTime } from "./reporter.mjs";
 import { everythingProject, registerFeatureTests } from "./features.mjs";
 import { boundProject, registerMvvmTests } from "./mvvm.mjs";
 import { registerEditorTests } from "./editor.mjs";
+import { registerDebuggerTests } from "./debugger.mjs";
 import { findProblems, parseBuildProblems } from "../src/lvgl/problems.js";
+import { PROGRAM_ICON, PROGRAM_ICON_FILE } from "../src/lvgl/programIcon.js";
 import { renameVmProp } from "../src/lvgl/viewmodel.js";
 import { sampleProject } from "./sample.js";
 import { addFont, clearFonts } from "../src/lvgl/fonts.js";
@@ -244,7 +246,7 @@ await test("v8 projects use the v8 API", () => {
 await test("A project folder has the project file and structured code", () => {
   const { project, second } = sampleProject("9.6.0");
   assert.deepEqual(Object.keys(projectFiles(project, "App")).sort(), [
-    "App.mylvgl", "CMakeLists.txt", "config/lv_conf.h", "src/main.c", "src/ui/screens/ui_Screen1.c", `src/ui/screens/ui_${second.name}.c`,
+    "App.mylvgl", "CMakeLists.txt", "config/lv_conf.h", "src/app_icon.c", "src/main.c", "src/ui/screens/ui_Screen1.c", `src/ui/screens/ui_${second.name}.c`,
     "src/ui/ui.c", "src/ui/ui.h", "src/ui/ui_events.c", "src/ui/ui_events.h",
     "src/glue/glue.c", "src/glue/glue.h", "lib/mvvm/mvvm.c", "lib/mvvm/mvvm.h", "lib/mvvm/mvvm_lvgl.c", "lib/mvvm/mvvm_lvgl.h",
   ].sort());
@@ -293,10 +295,45 @@ await test("The project file in the folder reloads as the same project", () => {
   const { project } = sampleProject("9.6.0");
   assert.deepEqual(parseProject(projectFiles(project, "App")["App.mylvgl"]), project);
 });
+await test("An animation image without pictures is not started in LVGL 8, which would crash", () => {
+  for (const [version, starts] of [["8.4.0", false], ["9.6.0", true]]) {
+    const { project } = sampleProject(version);
+    addNode(project, project.screens[0].id, createNode(project, "animimage", { x: 0, y: 0 }));
+    const code = allCode(project);
+    assert.match(code, /lv_animimg_set_duration\(/, version);
+    assert.equal(/lv_animimg_start\(/.test(code), starts, version);
+  }
+});
+await test("Every icon the interface names exists", () => {
+  const source = (name) => fs.readFileSync(path.join(root, "src", name), "utf8");
+  const names = new Set(Array.from(source("icons-names.js").matchAll(/^ {2}(\w+):/gm), (match) => match[1]));
+  const unknown = [];
+  for (const file of fs.readdirSync(path.join(root, "src")).filter((name) => /\.jsx?$/.test(name))) {
+    for (const match of source(file).matchAll(/(?:icon=|icon: |Icon name=)"(\w+)"/g)) if (!names.has(match[1])) unknown.push(`${file}: ${match[1]}`);
+  }
+  assert.ok(names.size > 100, "the icons were not read");
+  assert.deepEqual(unknown, []);
+});
+
+await test("The default program icon is an .ico with every size Windows asks for", () => {
+  const icon = Buffer.from(PROGRAM_ICON, "base64");
+  assert.deepEqual([icon.readUInt16LE(0), icon.readUInt16LE(2)], [0, 1]);
+  const sizes = [];
+  for (let i = 0; i < icon.readUInt16LE(4); i++) {
+    const [length, at] = [icon.readUInt32LE(6 + i * 16 + 8), icon.readUInt32LE(6 + i * 16 + 12)];
+    assert.ok(at + length <= icon.length, "a picture goes past the end");
+    sizes.push(icon[6 + i * 16] || 256);
+  }
+  assert.deepEqual(sizes, [16, 24, 32, 48, 64, 256]);
+  assert.match(generateCode(sampleProject("9.6.0").project)["CMakeLists.txt"], new RegExp(PROGRAM_ICON_FILE));
+});
 await test("CMake builds every generated C file, and no others", () => {
   const { project } = sampleProject("9.6.0");
   const files = generateCode(project);
-  for (const file of Object.keys(files).filter((name) => name.endsWith(".c"))) assert.ok(files["CMakeLists.txt"].includes(`  ${file}\n`), file);
+  for (const file of Object.keys(files).filter((name) => name.endsWith(".c"))) {
+    // The icon's source is for the systems that do not take the icon from the program itself.
+    assert.ok(files["CMakeLists.txt"].includes(file === "src/app_icon.c" ? `target_sources(app PRIVATE ${file})` : `  ${file}\n`), file);
+  }
 });
 await test("A removed screen's file is not generated", () => {
   const { project, second } = sampleProject("9.6.0");
@@ -435,6 +472,7 @@ for (const version of BUNDLED_ENGINES) {
 await registerFeatureTests({ category, test, engines, versions: BUNDLED_ENGINES });
 await registerMvvmTests({ category, test, engines });
 await registerEditorTests({ category, test });
+await registerDebuggerTests({ category, note, test });
 
 /* ----------------------------------------------------------------- parity */
 const toolPath = process.platform === "win32" && fs.existsSync("C:/Msys64/ucrt64/bin") ? `C:\\Msys64\\ucrt64\\bin;${process.env.PATH}` : process.env.PATH;

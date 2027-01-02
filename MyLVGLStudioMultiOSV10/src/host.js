@@ -69,11 +69,16 @@ export const host = {
   toolsPlan: () => (isDesktop ? invoke("tools_plan") : Promise.resolve([])),
   toolsItems: (only = null) => (isDesktop ? invoke("tools_items", { only }) : desktopOnly()),
   toolsInstall: (only = null) => (isDesktop ? invoke("tools_install", { only }) : desktopOnly()),
+  debuggerRemove: () => (isDesktop ? invoke("debugger_remove") : desktopOnly()),
   nativeClean: (version) => (isDesktop ? invoke("native_clean", { version }) : desktopOnly()),
   samplesList: () => (isDesktop ? invoke("samples_list") : Promise.resolve({ dir: "", items: [] })),
-  /** Builds with the application code of `projectDir` (src/app), or `userFiles` where it has none,
-   *  and runs the program unless `buildOnly`. */
-  nativeRun: (version, files, binaries = {}, userFiles = {}, projectDir = null, buildOnly = false) => (isDesktop ? invoke("native_run", { version, files, binaries, userFiles, projectDir, buildOnly }) : desktopOnly()),
+  /** Builds with the application code of `projectDir` (src/app), or `userFiles` where it has none.
+   *  `purpose`: "run" the program, only "build" it, or "debug" it (a build of its own). */
+  nativeRun: (version, files, binaries = {}, userFiles = {}, projectDir = null, purpose = "run") => (isDesktop ? invoke("native_run", { version, files, binaries, userFiles, projectDir, purpose }) : desktopOnly()),
+  /** One command for the debugger; what it prints comes as "debug-line" events. */
+  debugSend: (line) => invoke("debug_send", { line }),
+  /** The text of an LVGL source file ("src/core/lv_obj.c") of an installed version. */
+  debugSource: (version, path) => invoke("debug_source", { version, path }),
   nativeStop: () => (isDesktop ? invoke("native_stop") : Promise.resolve()),
 
   runOpen: (payload, width, height) => (isDesktop ? invoke("run_open", { payload, width, height }) : desktopOnly()),

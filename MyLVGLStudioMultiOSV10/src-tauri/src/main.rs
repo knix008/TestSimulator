@@ -5,11 +5,14 @@
 //   * settings and project files
 //   * lvgl.rs: the LVGL manager (release list, download, install, remove)
 //   * native.rs: builds generated code against an installed LVGL and runs it
+//   * debug.rs: runs it under the debugger instead
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod debug;
 mod lvgl;
 mod popout;
 mod native;
+mod ranged;
 mod toolchain;
 
 use std::collections::BTreeMap;
@@ -259,9 +262,24 @@ pub fn write_binaries(root: &Path, binaries: &BTreeMap<String, String>) -> Resul
             std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
         }
         let bytes = base64::engine::general_purpose::STANDARD.decode(data).map_err(|e| e.to_string())?;
+        // An unchanged file keeps its time stamp, so it does not cause a rebuild.
+        if std::fs::read(&path).is_ok_and(|old| old == bytes) {
+            continue;
+        }
         std::fs::write(&path, bytes).map_err(|e| e.to_string())?;
     }
     Ok(())
+}
+
+/// The icon a project's program is built with. The page sends the default one; a project that has
+/// an icon there, its own or the default, keeps it.
+pub const PROGRAM_ICON: &str = "assets/app.ico";
+
+/// Puts the icon of the project in `from` in the place of the default one, if it has one.
+pub fn keep_program_icon(binaries: &mut BTreeMap<String, String>, from: &Path) {
+    if let Ok(bytes) = std::fs::read(from.join(PROGRAM_ICON)) {
+        binaries.insert(PROGRAM_ICON.into(), base64::engine::general_purpose::STANDARD.encode(bytes));
+    }
 }
 
 pub fn write_tree(root: &Path, files: &BTreeMap<String, String>) -> Result<(), String> {
@@ -335,9 +353,14 @@ pub fn write_missing(root: &Path, files: &BTreeMap<String, String>) -> Result<()
 /// `user_files` are the application's own code (src/app): written once, when they are missing,
 /// and never again, so the logic survives every change of the design.
 #[tauri::command]
-fn write_project(dir: String, files: BTreeMap<String, String>, binaries: BTreeMap<String, String>, generated_dirs: Vec<String>, user_files: Option<BTreeMap<String, String>>, app_from: Option<String>) -> Result<(), String> {
+fn write_project(dir: String, files: BTreeMap<String, String>, mut binaries: BTreeMap<String, String>, generated_dirs: Vec<String>, user_files: Option<BTreeMap<String, String>>, app_from: Option<String>) -> Result<(), String> {
     let root = PathBuf::from(dir);
     write_tree(&root, &files)?;
+    // Save As: the icon comes along from the folder the project was in.
+    if let Some(from) = &app_from {
+        keep_program_icon(&mut binaries, Path::new(from));
+    }
+    keep_program_icon(&mut binaries, &root);
     write_binaries(&root, &binaries)?;
     // Save As: the application code of the folder the project came from comes along.
     if let Some(from) = app_from {
@@ -600,6 +623,8 @@ fn main() {
             native::native_check,
             native::native_run,
             native::native_stop,
+            native::debug_send,
+            debug::debug_source,
             native::native_clean,
             samples_list,
             popout::popout_show,
@@ -614,6 +639,7 @@ fn main() {
             native::tools_plan,
             native::tools_items,
             native::tools_install,
+            native::debugger_remove,
         ])
         .run(tauri::generate_context!())
         .expect("the application failed to start");

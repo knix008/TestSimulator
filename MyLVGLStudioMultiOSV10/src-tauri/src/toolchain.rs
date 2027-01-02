@@ -15,11 +15,12 @@ pub const GCC_VERSION: &str = "16.2.0";
 pub const CMAKE_VERSION: &str = "4.4.3";
 pub const NINJA_VERSION: &str = "1.13.2";
 pub const SDL_VERSION: &str = "2.32.10";
+pub const GDB_VERSION: &str = "18.1";
 
 const COMPLETE: &str = "complete.txt";
 const ATTEMPTS: u32 = 3;
 const USER_AGENT: &str = "MyLVGLStudio";
-const INSTALLED_MEGABYTES: u32 = 410;
+const INSTALLED_MEGABYTES: u32 = 450;
 pub const PROGRESS_EVERY: Duration = Duration::from_millis(150);
 /// A connection that has gone quiet is given up on and tried again, rather than waited for forever.
 pub const QUIET_LIMIT: Duration = Duration::from_secs(30);
@@ -31,10 +32,13 @@ struct Archive {
     megabytes: u32,
     folder: &'static str,
     keep: fn(&str) -> Option<String>,
+    /// Only the files that are kept are downloaded, out of the archive where it is. `sha256` is then
+    /// that of these files (see `add_to_digest`).
+    parts_only: bool,
 }
 
 /// Fixed versions, checked against their published SHA-256, so every PC builds with the same tools.
-const ARCHIVES: [Archive; 2] = [
+const ARCHIVES: [Archive; 3] = [
     Archive {
         name: "GCC, CMake, Ninja (WinLibs)",
         url: "https://github.com/brechtsanders/winlibs_mingw/releases/download/16.2.0posix-14.0.0-ucrt-r2/winlibs-x86_64-posix-seh-gcc-16.2.0-mingw-w64ucrt-14.0.0-r2.zip",
@@ -42,6 +46,7 @@ const ARCHIVES: [Archive; 2] = [
         megabytes: 274,
         folder: "mingw64",
         keep: keep_compiler,
+        parts_only: false,
     },
     Archive {
         name: "SDL2",
@@ -50,8 +55,21 @@ const ARCHIVES: [Archive; 2] = [
         megabytes: 15,
         folder: "sdl2",
         keep: keep_sdl,
+        parts_only: false,
+    },
+    // From the compiler's archive, but a package of its own: a PC that got the compiler before there
+    // was a debugger gets these few files and not the whole archive again.
+    Archive {
+        name: "GDB (WinLibs)",
+        url: "https://github.com/brechtsanders/winlibs_mingw/releases/download/16.2.0posix-14.0.0-ucrt-r2/winlibs-x86_64-posix-seh-gcc-16.2.0-mingw-w64ucrt-14.0.0-r2.zip",
+        sha256: "b199f6f2e54337f620d7f29726d3c8ee3bf2c2524004a8499424e88e8abb8806",
+        megabytes: 11,
+        folder: DEBUGGER,
+        keep: keep_debugger,
+        parts_only: true,
     },
 ];
+const DEBUGGER: &str = "gdb";
 
 const BIN_PROGRAMS: [&str; 16] = ["gcc", "ar", "as", "ld", "nm", "ranlib", "strip", "objcopy", "objdump", "windres", "dlltool", "gcc-ar", "gcc-nm", "gcc-ranlib", "cmake", "ninja"];
 const TARGET_PROGRAMS: [&str; 9] = ["ar", "as", "ld", "nm", "ranlib", "strip", "objcopy", "objdump", "dlltool"];
@@ -86,6 +104,28 @@ fn keep_compiler(path: &str) -> Option<String> {
     keep.then(|| inner.to_string())
 }
 
+/// What gdb.exe imports, read from the import tables of this archive.
+const GDB_FILES: [&str; 16] = [
+    "gdb.exe", "libexpat-1.dll", "libgcc_s_seh-1.dll", "libgmp-10.dll", "libiconv-2.dll", "liblzma-5.dll", "libmman.dll", "libmpfr-6.dll", "libncursesw6.dll",
+    "libpython3.9.dll", "libsource-highlight-4.dll", "libstdc++-6.dll", "libwinpthread-1.dll", "libzstd.dll", "xxhash.dll", "zlib1.dll",
+];
+
+/// The debugger with its DLLs, its own scripts, and the part of Python's library it starts with.
+fn keep_debugger(path: &str) -> Option<String> {
+    let inner = path.strip_prefix("mingw64/")?;
+    let keep = if let Some(file) = inner.strip_prefix("bin/") {
+        GDB_FILES.contains(&file)
+    } else if let Some(file) = inner.strip_prefix("lib/python3.9/") {
+        file.ends_with(".py") && match file.split_once('/') {
+            None => true,
+            Some((package, module)) => ["collections", "encodings", "importlib"].contains(&package) && !module.contains('/'),
+        }
+    } else {
+        inner.starts_with("share/gdb/")
+    };
+    keep.then(|| inner.to_string())
+}
+
 /// The 64-bit SDL2: its DLL, headers, link libraries and the CMake description of them.
 fn keep_sdl(path: &str) -> Option<String> {
     let (_, inner) = path.split_once("/x86_64-w64-mingw32/")?;
@@ -104,6 +144,28 @@ pub fn dir() -> PathBuf {
 /// True once everything is unpacked: the folder gets its name only at the very end.
 pub fn ready() -> bool {
     dir().join(COMPLETE).is_file()
+}
+
+/// The debugger's own folder. It gets its name once complete, so gdb.exe in it means all of it.
+pub fn debugger_dir() -> PathBuf {
+    dir().join(DEBUGGER)
+}
+
+pub fn debugger_ready() -> bool {
+    ready() && debugger_dir().join("bin").join("gdb.exe").is_file()
+}
+
+/// Deletes the debugger. Renamed first: that fails as a whole while it is in use, and a half
+/// deleted one never looks like one that works. The compiler does not need it.
+pub fn remove_debugger() -> Result<(), String> {
+    let place = debugger_dir();
+    if !place.exists() {
+        return Ok(());
+    }
+    let old = place.with_file_name(format!(".old-{DEBUGGER}"));
+    let _ = fs::remove_dir_all(&old);
+    fs::rename(&place, &old).map_err(|e| e.to_string())?;
+    fs::remove_dir_all(&old).map_err(|e| e.to_string())
 }
 
 pub fn sdl_dir() -> PathBuf {
@@ -146,7 +208,11 @@ pub fn items(only: Option<&str>) -> Value {
     let list: Vec<Value> = selected(only)
         .iter()
         .map(|archive| {
-            let contents = if archive.folder == "sdl2" { parts(&[("sdl2", SDL_VERSION)]) } else { parts(&[("gcc", GCC_VERSION), ("cmake", CMAKE_VERSION), ("ninja", NINJA_VERSION)]) };
+            let contents = match archive.folder {
+                "sdl2" => parts(&[("sdl2", SDL_VERSION)]),
+                DEBUGGER => parts(&[("gdb", GDB_VERSION)]),
+                _ => parts(&[("gcc", GCC_VERSION), ("cmake", CMAKE_VERSION), ("ninja", NINJA_VERSION)]),
+            };
             json!({ "id": archive.folder, "megabytes": archive.megabytes, "parts": contents })
         })
         .collect();
@@ -229,6 +295,53 @@ fn unpack(app: &AppHandle, stopped: &AtomicBool, part: usize, archive: &Archive,
     Ok(written)
 }
 
+/// One kept file in the digest of a `parts_only` archive: its name, its length and its bytes.
+fn add_to_digest(hasher: &mut Sha256, name: &str, bytes: &[u8]) {
+    hasher.update(name.as_bytes());
+    hasher.update(b"\0");
+    hasher.update(bytes.len().to_string().as_bytes());
+    hasher.update(b"\0");
+    hasher.update(bytes);
+}
+
+/// Downloads only the files `keep` wants, straight into `target`, and returns how many that was.
+fn download_parts(app: &AppHandle, stopped: &AtomicBool, part: usize, archive: &Archive, target: &Path) -> Result<usize, String> {
+    progress(app, "download", part, 0, 0);
+    let halt = || stopped.load(Ordering::SeqCst);
+    let file = crate::ranged::RangedFile::open(archive.url, USER_AGENT, QUIET_LIMIT, &halt)?;
+    let mut zip = zip::ZipArchive::new(file).map_err(|e| e.to_string())?;
+    // By name first: opening an entry already reads from the archive.
+    let wanted: Vec<(usize, String)> = (0..zip.len())
+        .filter_map(|index| {
+            let name = zip.name_for_index(index)?;
+            (!name.ends_with('/')).then(|| (archive.keep)(name)).flatten().map(|relative| (index, relative))
+        })
+        .collect();
+    let mut hasher = Sha256::new();
+    let mut received = 0;
+    for (index, relative) in &wanted {
+        if halt() {
+            return Err("stopped".into());
+        }
+        let mut entry = zip.by_index(*index).map_err(|e| e.to_string())?;
+        let mut bytes = Vec::new();
+        entry.read_to_end(&mut bytes).map_err(|e| e.to_string())?;
+        received += entry.compressed_size();
+        add_to_digest(&mut hasher, relative, &bytes);
+        let output = target.join(crate::safe_relative(relative)?);
+        if let Some(parent) = output.parent() {
+            fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+        }
+        fs::write(&output, &bytes).map_err(|e| e.to_string())?;
+        progress(app, "download", part, received, 0);
+    }
+    let actual = hex(&hasher.finalize());
+    if actual != archive.sha256 {
+        return Err(format!("{}: the download is damaged (SHA-256 {actual})", archive.name));
+    }
+    Ok(wanted.len())
+}
+
 /// Installs everything. The folder appears under its own name only when complete, so an interrupted
 /// install never looks like a finished one and the next start simply tries again.
 pub fn install(app: &AppHandle, stopped: &AtomicBool, only: Option<&str>) -> Result<(), String> {
@@ -252,7 +365,8 @@ pub fn install(app: &AppHandle, stopped: &AtomicBool, only: Option<&str>) -> Res
             }
             let _ = fs::remove_dir_all(&partial);
         }
-        if replacing {
+        // The debugger builds nothing: what was built stays when only it is replaced.
+        if replacing && archives.iter().any(|archive| archive.folder != DEBUGGER) {
             // Built by the compiler that was replaced, which may be why it is being replaced.
             let _ = fs::remove_dir_all(crate::data_dir().join("native"));
         }
@@ -285,9 +399,10 @@ fn install_into(app: &AppHandle, stopped: &AtomicBool, partial: &Path, archives:
     for (part, archive) in archives.iter().enumerate() {
         crate::native::emit_line(app, "build", &format!("Downloading {} ({} MB)", archive.name, archive.megabytes));
         let file = partial.join(format!("{}.zip", archive.folder));
+        let folder = partial.join(archive.folder);
         let mut outcome = Err(String::new());
         for attempt in 1..=ATTEMPTS {
-            outcome = download(app, stopped, part, archive, &file);
+            outcome = if archive.parts_only { download_parts(app, stopped, part, archive, &folder) } else { download(app, stopped, part, archive, &file).map(|()| 0) };
             if outcome.is_ok() || stopped.load(Ordering::SeqCst) {
                 break;
             }
@@ -295,11 +410,13 @@ fn install_into(app: &AppHandle, stopped: &AtomicBool, partial: &Path, archives:
                 crate::native::emit_line(app, "build", &format!("Download failed ({attempt}/{ATTEMPTS}): {message}"));
             }
         }
-        outcome?;
-        crate::native::emit_line(app, "build", &format!("Unpacking {}", archive.name));
-        let written = unpack(app, stopped, part, archive, &file, &partial.join(archive.folder))?;
+        let mut written = outcome?;
+        if !archive.parts_only {
+            crate::native::emit_line(app, "build", &format!("Unpacking {}", archive.name));
+            written = unpack(app, stopped, part, archive, &file, &folder)?;
+            fs::remove_file(&file).map_err(|e| e.to_string())?;
+        }
         crate::native::emit_line(app, "build", &format!("{written} files"));
-        fs::remove_file(&file).map_err(|e| e.to_string())?;
         progress(app, "done", part, 1, 1);
     }
     Ok(())
@@ -363,6 +480,22 @@ mod tests {
             "other/bin/gcc.exe",
         ] {
             assert!(keep_compiler(path).is_none(), "{path}");
+        }
+    }
+
+    #[test]
+    fn the_debugger_is_its_program_its_libraries_and_its_scripts() {
+        for path in [
+            "mingw64/bin/gdb.exe",
+            "mingw64/bin/libpython3.9.dll",
+            "mingw64/share/gdb/python/gdb/__init__.py",
+            "mingw64/lib/python3.9/os.py",
+            "mingw64/lib/python3.9/encodings/utf_8.py",
+        ] {
+            assert!(keep_debugger(path).is_some(), "{path}");
+        }
+        for path in ["mingw64/bin/gcc.exe", "mingw64/bin/gdbserver.exe", "mingw64/lib/python3.9/test/test_gdb.py", "mingw64/lib/python3.9/LICENSE.txt", "mingw64/lib/python3.9/importlib/a/b.py", "other/bin/gdb.exe"] {
+            assert!(keep_debugger(path).is_none(), "{path}");
         }
     }
 

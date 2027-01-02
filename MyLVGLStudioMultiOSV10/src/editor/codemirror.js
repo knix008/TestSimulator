@@ -17,6 +17,7 @@ import { lintGutter, lintKeymap, setDiagnostics } from "@codemirror/lint";
 import { cpp } from "@codemirror/lang-cpp";
 import { tags } from "@lezer/highlight";
 import { wordsOf } from "./spell.js";
+import { debugging } from "./debugMarks.js";
 
 /** Marks a change that came from outside (the disk, the design): it is not the user's typing. */
 export const External = Transaction.userEvent.of("external");
@@ -73,6 +74,8 @@ export function completionSource(getItems) {
 
 /** Compartments for what changes while a state lives: read only, word wrap, the language of its own texts. */
 export const readOnlyPart = new Compartment();
+/** Whether the text can be changed. What cannot still takes the focus: the keys work in it too. */
+export const readOnlyFor = (readOnly) => [EditorState.readOnly.of(readOnly), EditorView.editable.of(!readOnly), readOnly ? EditorView.contentAttributes.of({ tabindex: "0" }) : []];
 export const wrapPart = new Compartment();
 export const phrasesPart = new Compartment();
 export const spellPart = new Compartment();
@@ -241,13 +244,14 @@ const KOREAN = {
 export const phrasesFor = (language) => EditorState.phrases.of(language === "ko" ? KOREAN : {});
 
 /**
- * A state for one file. `actions` are the window's: save, run, stop. `items()` gives the
- * completions now (they follow the design).
+ * A state for one file. `actions` are the window's: save, go to a line. `items()` gives the
+ * completions now (they follow the design). `debug` has what the debugger's marks call.
  */
-export function createState(text, { readOnly = false, wrap = false, language = "ko", spell = null, tabSize = 4, items, actions, onUpdate }) {
+export function createState(text, { readOnly = false, wrap = false, language = "ko", spell = null, tabSize = 4, items, actions, debug, onUpdate }) {
   return EditorState.create({
     doc: text,
     extensions: [
+      debug ? debugging(debug) : [],
       lineNumbers(),
       highlightActiveLineGutter(),
       highlightSpecialChars(),
@@ -270,14 +274,12 @@ export function createState(text, { readOnly = false, wrap = false, language = "
       search({ top: false }),
       cpp(),
       theme,
-      readOnlyPart.of([EditorState.readOnly.of(readOnly), EditorView.editable.of(!readOnly)]),
+      readOnlyPart.of(readOnlyFor(readOnly)),
       wrapPart.of(wrap ? EditorView.lineWrapping : []),
       phrasesPart.of(phrasesFor(language)),
       spellPart.of(spellChecking(spell)),
       keymap.of([
         { key: "Mod-s", preventDefault: true, run: () => { actions.save(); return true; } },
-        { key: "F5", preventDefault: true, run: () => { actions.run(); return true; } },
-        { key: "Shift-F5", preventDefault: true, run: () => { actions.stop(); return true; } },
         { key: "Mod-g", preventDefault: true, run: (view) => actions.gotoLine(view) },
         { key: "Tab", preventDefault: true, run: insertSpaces, shift: indentLess },
         { key: "Shift-Alt-f", preventDefault: true, run: autoIndent },

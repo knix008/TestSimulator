@@ -7,6 +7,8 @@
 //   assets/icons/*.png      the sizes the Tauri bundle and Linux want
 //   assets/file-icon.ico    the icon of a project file (.mylvgl) on Windows
 //   assets/file-icon.png    the same on Linux
+//   assets/program-icon.ico the default icon of the programs built with the app; they get it
+//                           from src/lvgl/programIcon.js, which is made here too
 //
 // src-tauri/tauri.conf.json and the UI (src/appIcon.ts) read them from there. Run
 // `npm run icons` after changing the drawing; the results are committed.
@@ -332,6 +334,38 @@ function drawFileIcon(size) {
   return canvas;
 }
 
+/**
+ * The icon the programs made with the app are built with, until their maker puts in one of their
+ * own: a window with a dial in it, in other colours than the app's so that the two are not mixed up.
+ */
+function drawProgramIcon(size) {
+  const canvas = new Canvas(size);
+  const s = (value) => value * size / 256;
+  const small = size <= 32;
+  const inset = small ? 6 : 14;
+  const box = { x: s(inset), y: s(inset), w: s(256 - inset * 2), h: s(256 - inset * 2) };
+  const body = roundedRect(box.x, box.y, box.w, box.h, s(54));
+  if (!small) canvas.fill(roundedRect(box.x, box.y + s(6), box.w, box.h, s(54)), solid(rgb(10, 30, 70, 0.18)));
+  canvas.fill(body, gradient(box.x, box.y, box.w, box.h, rgb(52, 74, 102), rgb(20, 28, 44), "diagonal"));
+  if (!small) canvas.fill(body, bevel(body, Math.max(s(10), 1.5), { lit: 0.35, shade: 0.3 }));
+
+  // The dial: a track three quarters round, the lower part of it lit, and a hand.
+  const [cx, cy, r, line] = [s(128), s(136), s(small ? 74 : 68), s(small ? 30 : 22)];
+  const arc = (from, to) => {
+    const points = [];
+    for (let i = 0; i <= 40; i++) {
+      const angle = (from + (to - from) * i / 40) * Math.PI / 180;
+      points.push([cx + Math.cos(angle) * r, cy + Math.sin(angle) * r]);
+    }
+    return polyline(points, line);
+  };
+  canvas.fill(arc(135, 405), solid(rgb(255, 255, 255, 0.28)));
+  canvas.fill(arc(135, 315), gradient(cx - r, cy - r, r * 2, r * 2, rgb(45, 212, 191), rgb(56, 189, 248), "diagonal"));
+  canvas.fill(capsule(cx, cy, cx + s(34), cy - s(34), s(small ? 24 : 15)), solid(rgb(255, 255, 255)));
+  canvas.fill(circle(cx, cy, s(small ? 20 : 17)), solid(rgb(255, 255, 255)));
+  return canvas;
+}
+
 /* ---------------- PNG / ICO encoding ---------------- */
 
 function png(canvas) {
@@ -405,6 +439,30 @@ function ico(entries) {
   return Buffer.concat([header, directory, ...entries.map((entry) => entry.data)]);
 }
 
+/** A picture of an ICO as the plain pixels of old, which every program can read (size up to 64). */
+function dib(canvas) {
+  const { size } = canvas;
+  const pixels = canvas.bytes();
+  const head = Buffer.alloc(40);
+  head.writeUInt32LE(40, 0);
+  head.writeInt32LE(size, 4);
+  head.writeInt32LE(size * 2, 8); // with the mask
+  head.writeUInt16LE(1, 12);
+  head.writeUInt16LE(32, 14);
+  const colors = Buffer.alloc(size * size * 4);
+  const maskStride = Math.ceil(size / 32) * 4;
+  const mask = Buffer.alloc(maskStride * size);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const from = (y * size + x) * 4;
+      const row = size - 1 - y; // from the bottom up
+      colors.set([pixels[from + 2], pixels[from + 1], pixels[from], pixels[from + 3]], (row * size + x) * 4);
+      if (!pixels[from + 3]) mask[row * maskStride + (x >> 3)] |= 0x80 >> (x & 7);
+    }
+  }
+  return Buffer.concat([head, colors, mask]);
+}
+
 /* ---------------- output ---------------- */
 
 const ICO_SIZES = [16, 24, 32, 48, 64, 128, 256];
@@ -446,5 +504,11 @@ for (const size of LINUX_SIZES) write(path.join("icons", `${size}x${size}.png`),
 write(path.join("icons", "128x128@2x.png"), renderApp(256));
 write("file-icon.ico", ico(ICO_SIZES.map((size) => ({ size, data: png(drawFileIcon(size)) }))));
 write("file-icon.png", png(drawFileIcon(256)));
+const programIcon = ico([16, 24, 32, 48, 64, 256].map((size) => ({ size, data: size > 64 ? png(drawProgramIcon(size)) : dib(drawProgramIcon(size)) })));
+write("program-icon.ico", programIcon);
+fs.writeFileSync(path.join(root, "src", "lvgl", "programIcon.js"), `// Made by scripts/generate-icons.mjs (npm run icons): the icon a built program gets. Do not edit.
+export const PROGRAM_ICON_FILE = "assets/app.ico";
+export const PROGRAM_ICON = "${programIcon.toString("base64")}";
+`);
 
 console.log(`icons  assets/icon.png (1024)  assets/icon.ico (${ICO_SIZES.join(", ")})  assets/icon.icns  assets/icons/ (${LINUX_SIZES.join(", ")})`);

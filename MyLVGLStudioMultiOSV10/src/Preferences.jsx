@@ -46,6 +46,13 @@ function DownloadsPage({ t, disabled, onAgainTools, onAgainLvgl }) {
   const [versions, setVersions] = useState(null);
   const [packages, setPackages] = useState([]);
   const [asking, setAsking] = useState(null);
+  const [problem, setProblem] = useState(null);
+  const removeDebugger = async () => {
+    setAsking(null);
+    setProblem(null);
+    await host.debuggerRemove().catch((error) => setProblem(t("pref.removeFailed", { error: String(error?.message ?? error) })));
+    setTools(await host.nativeCheck());
+  };
   useEffect(() => {
     host.nativeCheck().then(setTools);
     host.lvglInstalled().then((list) => setVersions([...list].sort((a, b) => b.version.localeCompare(a.version, undefined, { numeric: true }))));
@@ -67,13 +74,19 @@ function DownloadsPage({ t, disabled, onAgainTools, onAgainLvgl }) {
           <h4><Icon name="build" size={14} /> {t("pref.packages")}</h4>
           {packages.map((item) => {
             const name = t(`tools.item.${item.id}`);
+            const there = item.id === "gdb" ? !!tools.gdb : installed;
+            const size = installed ? item.megabytes : packages.reduce((sum, each) => sum + each.megabytes, 0);
+            const question = !installed ? "pref.getToolsAsk" : item.id !== "gdb" ? "pref.againToolsAsk" : there ? "pref.againGdbAsk" : "pref.getGdbAsk";
             return (
               <div className="pref-row pref-package" key={item.id} data-again-row={item.id}>
                 <span>
                   <b>{name}</b> ({item.megabytes} MB)
-                  <small>{item.parts.map((part) => `${t(`tools.part.${part.id}`)} ${part.version}`).join(", ")}{installed ? "" : ` · ${t("pref.notInstalled")}`}</small>
+                  <small>{item.parts.map((part) => `${t(`tools.part.${part.id}`)} ${part.version}`).join(", ")}{there ? "" : ` · ${t("pref.notInstalled")}`}{there && item.id === "gdb" ? ` · ${t("version.installed")}` : ""}</small>
                 </span>
-                <button type="button" data-again={`tools:${item.id}`} disabled={disabled} onClick={() => setAsking({ message: t(installed ? "pref.againToolsAsk" : "pref.getToolsAsk", { name, size: installed ? item.megabytes : packages.reduce((sum, each) => sum + each.megabytes, 0) }), onYes: () => onAgainTools(item.id) })}><Icon name="download" /> {t(installed ? "pref.again" : "pref.get")}</button>
+                <span className="pref-actions">
+                  <button type="button" data-again={`tools:${item.id}`} disabled={disabled} onClick={() => setAsking({ message: t(question, { name, size }), yes: t(!there ? "pref.get" : item.id === "gdb" ? "pref.reinstall" : "pref.again"), onYes: () => onAgainTools(item.id) })}><Icon name="download" /> {t(!there ? "pref.get" : item.id === "gdb" ? "pref.reinstall" : "pref.again")}</button>
+                  {item.id === "gdb" && <button type="button" data-remove="tools:gdb" disabled={disabled || !there} onClick={() => setAsking({ icon: "delete", message: t("pref.removeGdbAsk", { name }), yes: t("cmd.delete"), onYes: () => void removeDebugger() })}><Icon name="delete" /> {t("cmd.delete")}</button>}
+                </span>
               </div>
             );
           })}
@@ -89,8 +102,9 @@ function DownloadsPage({ t, disabled, onAgainTools, onAgainLvgl }) {
           </div>
         ))}
       </section>
+      {problem && <p className="form-note error" data-again-problem="">{problem}</p>}
       {disabled && <p className="form-note" data-again-busy="">{t("pref.againBusy")}</p>}
-      {asking && <ConfirmDialog t={t} icon="download" message={asking.message} yesLabel={t("pref.again")} onYes={asking.onYes} onNo={() => setAsking(null)} />}
+      {asking && <ConfirmDialog t={t} icon={asking.icon ?? "download"} message={asking.message} yesLabel={asking.yes ?? t("pref.again")} onYes={asking.onYes} onNo={() => setAsking(null)} />}
     </div>
   );
 }
@@ -228,7 +242,7 @@ export function PreferencesDialog({ t, downloading, onAgainTools, onAgainLvgl, i
               </div>
               <StartRanges t={t} start={start} speed={effectiveSpeed(start.speed, !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches)} onChange={onStart} />
               <div className="pref-row pref-reset">
-                <button type="button" data-command="start-layout-reset" disabled={!start.layout} onClick={() => onStart({ layout: null })}><Icon name="grid" /> {t("start.arrange")}</button>
+                <button type="button" data-command="start-layout-reset" disabled={!start.layout} onClick={() => onStart({ layout: null })}><Icon name="gridIcon" /> {t("start.arrange")}</button>
                 <button type="button" data-command="start-reset" onClick={() => onStart({ ...DEFAULT_START_SCREEN })}><Icon name="undo" /> {t("start.reset")}</button>
               </div>
               <h4>{t("start.background")}</h4>

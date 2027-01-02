@@ -10,16 +10,39 @@ import { fontData } from "./lvgl/fonts.js";
 import { findNode, findParent, sanitizeName, setProp, walk } from "./lvgl/project.js";
 import { isEditableCode } from "./lvgl/codeparse.js";
 
-/** A panel's title bar: icon, title, and the button that folds the panel. */
-export function PanelTitle({ icon, title, id, collapsed, collapseIcon, expandIcon, t, onToggle }) {
+/**
+ * The buttons of a side panel's tabs, icons only, down the window's edge. They stay when the panel
+ * is folded: pressing one unfolds it at that tab.
+ */
+export function PanelRail({ t, side, tabs, active, collapsed, onTab, onToggle }) {
+  const fold = t(collapsed ? "panel.expand" : side === "left" ? "panel.collapseLeft" : "panel.collapseRight");
+  const name = side === "left" ? "Left" : "Right";
   return (
-    <h3 data-panel-title={id}>
-      <Icon name={icon} />
-      <span className="panel-title-text">{title}</span>
-      <button type="button" className="mini" data-collapse={id} aria-label={t(collapsed ? "panel.expand" : "panel.collapse")} title={t(collapsed ? "panel.expand" : "panel.collapse")} onClick={onToggle}>
-        <Icon name={collapsed ? expandIcon : collapseIcon} size={14} />
+    <div className={`panel-rail ${side}`} data-panel-rail={side}>
+      <button type="button" className="rail-button" {...{ [collapsed ? "data-expand" : "data-collapse"]: side }} title={fold} aria-label={fold} aria-expanded={!collapsed} onClick={onToggle}>
+        <Icon name={`${collapsed ? "unfold" : "fold"}${name}`} size={16} />
       </button>
-    </h3>
+      <div className="rail-tabs" role="tablist" aria-orientation="vertical">
+        {tabs.map((tab) => (
+          <button type="button" role="tab" key={tab.id} className={tab.id === active && !collapsed ? "rail-button active" : "rail-button"} data-panel-tab={tab.id} aria-selected={tab.id === active && !collapsed} title={tab.title} aria-label={tab.title} onClick={() => onTab(tab.id)}>
+            <Icon name={tab.icon} size={16} />
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** One tab of a side panel. The ones not shown stay as they are: where they were scrolled to, what was folded. */
+export function PanelTab({ id, icon, title, shown, children }) {
+  return (
+    <section className="panel" data-panel={id} role="tabpanel" aria-label={title} hidden={!shown}>
+      <h3 data-panel-title={id}>
+        <Icon name={icon} />
+        <span className="panel-title-text">{title}</span>
+      </h3>
+      {children}
+    </section>
   );
 }
 
@@ -133,7 +156,11 @@ export function Explorer({ t, title, paths, current, onOpen }) {
   );
 }
 
-export function ComponentTree({ t, screen, selected, onSelect }) {
+export function ComponentTree({ t, screen, selected, shown, onSelect }) {
+  const list = useRef(null);
+  useEffect(() => {
+    if (shown) list.current?.querySelector(".tree-row.selected")?.scrollIntoView({ block: "nearest" });
+  }, [shown, selected]);
   const row = (node, depth) => (
     <div key={node.id}>
       <button
@@ -151,7 +178,7 @@ export function ComponentTree({ t, screen, selected, onSelect }) {
       {node.children.map((child) => row(child, depth + 1))}
     </div>
   );
-  return <div className="panel-body tree">{row(screen, 0)}</div>;
+  return <div className="panel-body tree" ref={list}>{row(screen, 0)}</div>;
 }
 
 function Field({ label, children }) {

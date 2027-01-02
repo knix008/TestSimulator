@@ -17,11 +17,14 @@ import { RULER_SIZE, Ruler } from "./Ruler.jsx";
 import { findProblems, locateInCode, parseBuildProblems } from "./lvgl/problems.js";
 import { cNames } from "./lvgl/emit.js";
 import { setTipTranslator } from "./tooltips.js";
-import { Attributes, CodeView, Explorer, ProblemsView, ComponentTree, LogView, Palette, PanelTitle } from "./panels.jsx";
+import { Attributes, CodeView, Explorer, ProblemsView, ComponentTree, LogView, Palette, PanelRail, PanelTab } from "./panels.jsx";
 import { ViewModelsView } from "./ViewModels.jsx";
 import { CodeEditorWindow } from "./CodeEditor.jsx";
+import { useDebugger } from "./debug/useDebugger.js";
 import { sanitizeSpell } from "./editor/spell.js";
 
+/** The width of the buttons beside each side panel (.panel-rail). */
+const RAIL_WIDTH = 34;
 /** The folder a file is in, with the separator the path uses; null for no file. */
 const folderOf = (file) => (file ? file.split(/[\\/]/).slice(0, -1).join(file.includes("\\") ? "\\" : "/") : null);
 import { AboutDialog, ConfirmDialog, LvglManager, ToolsProgress, MessageDialog, NewProjectDialog, ProjectSettings, SamplesDialog } from "./dialogs.jsx";
@@ -33,6 +36,7 @@ import { Stepper } from "./controls.jsx";
 import { LvConfDialog } from "./LvConfDialog.jsx";
 import { GENERATED_DIRS, generateCode, projectFiles, starterFiles } from "./lvgl/codegen.js";
 import { applyCodeEdit } from "./lvgl/codeparse.js";
+import { PROGRAM_ICON, PROGRAM_ICON_FILE } from "./lvgl/programIcon.js";
 import { addImage, clearImages, decodeImage, extensionOf, imageData, imageFiles } from "./lvgl/images.js";
 import { FONT_LANGUAGES, addFont, base64ToBytes, clearFonts, faceForLanguage, fontData, fontFiles, fontNameFor, markFontsWritten } from "./lvgl/fonts.js";
 import { FontsDialog } from "./FontsDialog.jsx";
@@ -155,7 +159,12 @@ export function App({ initialSettings }) {
   const [openMenu, setOpenMenu] = useState(null);
   const [popup, setPopup] = useState(null); // theme
   const [runOpen, setRunOpen] = useState(false);
-  const [collapsed, setCollapsed] = useState({ left: false, right: false, bottom: false, tree: false, attributes: false, ...initialSettings.collapsed });
+  const [collapsed, setCollapsed] = useState({ left: false, right: false, bottom: false, ...initialSettings.collapsed });
+  /** The tab each side panel shows. */
+  const [panelTabs, setPanelTabs] = useState(() => {
+    const saved = initialSettings.panelTabs ?? {};
+    return { left: saved.left === "explorer" ? "explorer" : "palette", right: saved.right === "tree" ? "tree" : "attributes" };
+  });
   const [rulers, setRulers] = useState(initialSettings.rulers !== false);
   const [rulerView, setRulerView] = useState({ width: 0, height: 0, x: 0, y: 0 });
   const rulerMarkerX = useRef(null);
@@ -177,7 +186,7 @@ export function App({ initialSettings }) {
   const [installed, setInstalled] = useState([]);
   const [runtime, setRuntime] = useState(null);
   const [ghost, setGhost] = useState(null);
-  const [sizes, setSizes] = useState({ left: 250, right: 300, bottom: 170, tree: 240, code: 480, explorer: 210, ...initialSettings.panels });
+  const [sizes, setSizes] = useState({ left: 250, right: 300, bottom: 170, code: 480, ...initialSettings.panels });
 
   const clipboard = useRef(null);
   const minimumWidth = useRef(0);
@@ -216,11 +225,28 @@ export function App({ initialSettings }) {
     if (selected && !findNode(project, selected)) setSelected(activeScreen.id);
   }, [project, activeId, selected, activeScreen]);
 
+  const showPanelTab = useCallback((side, tab) => {
+    setPanelTabs((state) => {
+      if (state[side] === tab) return state;
+      const next = { ...state, [side]: tab };
+      void host.saveSettings({ panelTabs: next });
+      return next;
+    });
+  }, []);
   const select = useCallback((id) => {
     setSelected(id);
     const owner = screenOf(store.get(), id);
     if (owner) setActiveId(owner.id);
-  }, [store]);
+    // What was chosen is there to be looked at; a screen is often only passed through.
+    if (owner && owner.id !== id) showPanelTab("right", "attributes");
+  }, [store, showPanelTab]);
+  // Also for what becomes selected in another way: dropped, pasted.
+  // Only when the selection changes: the store is another object each time, and the tree must stay open after that.
+  const storeNow = useRef(store);
+  storeNow.current = store;
+  useEffect(() => {
+    if (selected && !storeNow.current.get().screens.some((screen) => screen.id === selected)) showPanelTab("right", "attributes");
+  }, [selected, showPanelTab]);
 
   // The rulers stay at the edges of the design area; their zero follows the device screen.
   const measureRulers = useCallback(() => {
@@ -432,7 +458,7 @@ export function App({ initialSettings }) {
    * from as `appFrom`, whose application code goes along.
    */
   const writeFolder = async (folder, baseName, document, appFrom = null) => {
-    await host.writeProject(folder, projectFiles(document, baseName), { ...imageFiles(document), ...fontFiles(document, folder) }, GENERATED_DIRS, starterFiles(document), appFrom && appFrom !== folder ? appFrom : null);
+    await host.writeProject(folder, projectFiles(document, baseName), { ...imageFiles(document), ...fontFiles(document, folder), [PROGRAM_ICON_FILE]: PROGRAM_ICON }, GENERATED_DIRS, starterFiles(document), appFrom && appFrom !== folder ? appFrom : null);
     markFontsWritten(document, folder);
     setAppCode(await host.readAppCode(folder).catch(() => ({})));
     log(t("log.saved", { path: folder }));
@@ -456,6 +482,7 @@ export function App({ initialSettings }) {
         draft.name = name;
       });
       store.markSaved();
+      debug.keepFor(file);
       setPath(file);
       rememberRecent(file);
     } else {
@@ -689,6 +716,12 @@ export function App({ initialSettings }) {
     });
   }, []);
 
+  /** A tab's button: shows that tab, and unfolds the panel if it is folded. */
+  const openPanelTab = (side, tab) => {
+    showPanelTab(side, tab);
+    if (collapsed[side]) togglePanel(side);
+  };
+
   const folds = useMemo(() => ({ collapsed, toggle: togglePanel }), [collapsed, togglePanel]);
 
   const toggleRulers = () => {
@@ -921,15 +954,24 @@ export function App({ initialSettings }) {
     };
   }, [addBuildLine, log]);
 
-  /** The next native build only builds (Build) or also runs the program (Native run). */
-  const nativeBuildOnly = useRef(false);
+  const debug = useDebugger({
+    projectKey: path,
+    onLog: (item) => {
+      if (item.kind === "log") log(item.text);
+      else if (item.kind === "error") addBuildLine(item.text, "error");
+      else addBuildLine(item.signal ? t("debug.killed", { signal: item.signal }) : t("debug.exited", { code: item.code }));
+    },
+  });
+
+  /** What the next native build is for: "run", "build" (only) or "debug". */
+  const nativePurpose = useRef("run");
   const startNative = async () => {
     const current = store.get();
     setBottomTab("build");
     setBuildLines([]);
     setNative("building");
     try {
-      await host.nativeRun(current.lvgl, generateCode(current), fontFiles(current, `native:${current.lvgl}`), starterFiles(current), folderOf(path) ?? appOrigin, nativeBuildOnly.current);
+      await host.nativeRun(current.lvgl, generateCode(current), { ...fontFiles(current, `native:${current.lvgl}`), [PROGRAM_ICON_FILE]: PROGRAM_ICON }, starterFiles(current), folderOf(path) ?? appOrigin, nativePurpose.current);
       markFontsWritten(current, `native:${current.lvgl}`);
     } catch (error) {
       setNative("idle");
@@ -945,7 +987,8 @@ export function App({ initialSettings }) {
   const runAfterInstall = useRef(false);
   const installTools = async (only = null) => {
     const info = await host.toolsItems(only);
-    log(t("log.toolsStart"));
+    const item = { name: t(only ? `tools.item.${only}` : "tools.all") };
+    log(t("log.toolsStart", item));
     const result = await toolsInstall.run(info, () => {
       const finished = new Promise((resolve) => {
         const off = host.on("tools-exit", (outcome) => {
@@ -956,9 +999,9 @@ export function App({ initialSettings }) {
       return host.toolsInstall(only).then(() => finished, (error) => ({ ok: false, error: String(error) }));
     });
     if (!result.ok) runAfterInstall.current = false;
-    if (result.ok) log(t("log.toolsDone"));
-    else if (result.error === "stopped") log(t("log.toolsCancelled"));
-    else log(t("log.toolsFailed", { error: result.error }), "error");
+    if (result.ok) log(t("log.toolsDone", item));
+    else if (result.error === "stopped") log(t("log.toolsCancelled", item));
+    else log(t("log.toolsFailed", { ...item, error: result.error }), "error");
     return result;
   };
   const installLvgl = async (version, again = false) => {
@@ -975,8 +1018,10 @@ export function App({ initialSettings }) {
   useEffect(() => {
     if (toolsInstall.job || lvglInstall.job || !runAfterInstall.current) return;
     runAfterInstall.current = false;
-    void commands.current.native.run();
+    void startAgain.current(nativePurpose.current);
   }, [toolsInstall.job, lvglInstall.job]);
+  /** What the tools download is called: one package by its name, more as "the compiler". */
+  const toolsName = toolsInstall.job?.items.length === 1 ? t(`tools.item.${toolsInstall.job.items[0].id}`) : t("tools.all");
   const missingTools = (tools) => [...["gcc", "cmake", "ninja"].filter((tool) => !tools[tool]), ...(tools.sdl ? [] : ["SDL2"])];
 
   // A new PC has no compiler. Where it is the app's own, it comes without being asked for.
@@ -988,12 +1033,12 @@ export function App({ initialSettings }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const cmdNative = async (buildOnly = false) => {
+  const cmdNative = async (purpose = "run") => {
     if (native !== "idle") {
-      if (buildOnly !== true) await host.nativeStop();
+      if (purpose === "run") await host.nativeStop();
       return;
     }
-    nativeBuildOnly.current = buildOnly === true;
+    nativePurpose.current = purpose;
     if (!isDesktop) {
       showError(t("native.desktopOnly"));
       return;
@@ -1023,6 +1068,14 @@ export function App({ initialSettings }) {
       });
       return;
     }
+    // The debugger is a package of its own: a PC that had the compiler before gets only that.
+    if (purpose === "debug" && !tools.gdb) {
+      if (tools.local) {
+        runAfterInstall.current = true;
+        await installTools("gdb");
+      } else showError(t("debug.noGdb"));
+      return;
+    }
     const list = (await host.lvglInstalled()).map((item) => item.version);
     setInstalled(list);
     if (!list.includes(version)) {
@@ -1040,6 +1093,16 @@ export function App({ initialSettings }) {
       return;
     }
     await startNative();
+  };
+  const startAgain = useRef(cmdNative);
+  startAgain.current = cmdNative;
+
+  /** Debugging happens in the code editor: it opens, and the program starts under the debugger. */
+  const cmdDebug = (options = {}) => {
+    if (native !== "idle") return;
+    debug.prepare(options);
+    if (!editorOpen) openEditor();
+    void cmdNative("debug");
   };
 
   /* --------------------------------------------------------- appearance */
@@ -1145,7 +1208,7 @@ export function App({ initialSettings }) {
     start.preventDefault();
     const from = sizes[key];
     const horizontal = key === "left" || key === "right" || key === "code";
-    const limit = key === "code" ? [220, Math.max(220, (start.currentTarget.parentElement?.clientWidth ?? 800) - 225)] : horizontal ? [200, 520] : key === "tree" || key === "explorer" ? [60, Math.max(60, (start.currentTarget.parentElement?.clientHeight ?? 300) - 120)] : [80, 480];
+    const limit = key === "code" ? [220, Math.max(220, (start.currentTarget.parentElement?.clientWidth ?? 800) - 225)] : horizontal ? [200, 520] : [80, 480];
     let latest = from;
     setDragCursor(horizontal ? "col-resize" : "row-resize");
     const move = (event) => {
@@ -1183,6 +1246,9 @@ export function App({ initialSettings }) {
   };
   const prepareTutorialStep = (step) => {
     setView(step.view);
+    // What the step points at is in these two.
+    openPanelTab("left", "palette");
+    openPanelTab("right", "attributes");
     // Only the step about running has the program running.
     if ((runOpen || running) && !tasksOf(step).some((task) => task.run)) commands.current.run.run();
     const chosen = stepSelection(store.get(), step);
@@ -1267,8 +1333,9 @@ export function App({ initialSettings }) {
     panelRight: { id: "panelRight", icon: "panelRight", label: t("panel.toggleRight"), disabled: !designing, pressed: !collapsed.right, run: () => togglePanel("right") },
     panelBottom: { id: "panelBottom", icon: "panelBottom", label: t("panel.toggleBottom"), disabled: !designing, pressed: !collapsed.bottom, run: () => togglePanel("bottom") },
     rulers: { id: "rulers", icon: "ruler", label: t("cmd.rulers"), disabled: !designing, pressed: rulers, run: toggleRulers },
-    nativeBuild: { id: "nativeBuild", icon: "hammer", label: t("cmd.nativeBuild"), keys: "Ctrl+B", disabled: !designing || native !== "idle", run: () => void cmdNative(true) },
-    native: { id: "native", icon: native === "idle" ? "native" : "stop", label: t(native === "idle" ? "cmd.nativeRun" : "cmd.nativeStop"), keys: "Shift+F5", disabled: !designing && native === "idle", pressed: native !== "idle", run: cmdNative },
+    nativeBuild: { id: "nativeBuild", icon: "hammer", label: t("cmd.nativeBuild"), keys: "Ctrl+B", disabled: !designing || native !== "idle", run: () => void cmdNative("build") },
+    debug: { id: "debug", icon: "bug", label: t("debug.start"), keys: "Alt+F5", disabled: !designing || native !== "idle" || !isDesktop, run: () => cmdDebug() },
+    native: { id: "native", icon: native === "idle" ? "native" : "stop", label: t(native === "idle" ? "cmd.nativeRun" : "cmd.nativeStop"), keys: "Shift+F5", disabled: !designing && native === "idle", pressed: native !== "idle", run: () => void cmdNative("run") },
     settings: { id: "settings", icon: "project", label: t("cmd.settings"), run: () => setDialog({ kind: "settings" }) },
     lvConf: { id: "lvconf", icon: "conf", label: t("cmd.lvConf"), run: () => setDialog({ kind: "lvconf" }) },
     fonts: { id: "fonts", icon: "fontFile", label: t("cmd.fonts"), run: () => setDialog({ kind: "fonts" }) },
@@ -1290,7 +1357,7 @@ export function App({ initialSettings }) {
     { id: "file", items: [c.new, c.open, c.samples, "-", c.save, c.saveAs, "-", c.closeProject, "-", c.exit] },
     { id: "edit", items: [c.undo, c.redo, "-", c.cut, c.copy, c.paste, c.duplicate, c.delete, "-", c.forward, c.backward] },
     { id: "view", items: [c.start, "-", c.panelLeft, c.panelBottom, c.panelRight, c.rulers, c.code, c.codeEditor, "-", c.zoomIn, c.zoomOut, c.zoomFit] },
-    { id: "run", items: [c.run, c.native, c.nativeBuild, "-", c.cleanBuild] },
+    { id: "run", items: [c.run, c.native, c.debug, c.nativeBuild, "-", c.cleanBuild] },
     { id: "tools", items: [c.settings, c.fonts, c.lvConf, c.manager, "-", c.preferences] },
     { id: "help", items: [c.tutorial, c.guide, "-", c.about] },
   ];
@@ -1300,7 +1367,7 @@ export function App({ initialSettings }) {
     [c.undo, c.redo],
     [c.copy, c.paste, c.duplicate, c.delete],
     [c.backward, c.forward],
-    [c.run, c.native, c.code, c.codeEditor],
+    [c.run, c.native, c.debug, c.code, c.codeEditor],
     [c.settings, c.fonts, c.lvConf, c.manager],
     [c.panelLeft, c.panelBottom, c.panelRight, c.rulers],
   ];
@@ -1424,7 +1491,7 @@ export function App({ initialSettings }) {
         if (!command.disabled) command.run();
       };
       if (event.key === "F1") return fire(cmd.guide);
-      if (event.key === "F5") return fire(event.shiftKey ? cmd.native : cmd.run);
+      if (event.key === "F5") return fire(event.altKey ? cmd.debug : event.shiftKey ? cmd.native : cmd.run);
       if (event.ctrlKey || event.metaKey) {
         const letter = event.key.toLowerCase();
         if (letter === "s") return fire(event.shiftKey ? cmd.saveAs : cmd.save);
@@ -1498,6 +1565,7 @@ export function App({ initialSettings }) {
       recent: () => recent,
       general: () => general,
       problems: () => problems,
+      debug: () => debug,
       codeFocus: () => codeFocus,
       minimumWidth: () => minimumWidth.current,
       resetForTest: () => {
@@ -1509,8 +1577,11 @@ export function App({ initialSettings }) {
       openFile: (file) => openFile(file),
       openSample: (sample, directory) => openSample(sample, directory),
       collapsed: () => collapsed,
+      panelTabs: () => panelTabs,
+      showPanelTab: openPanelTab,
       contextMenu: () => contextMenu,
       language: () => language,
+      setLanguage: (value) => changeLanguage(value),
       // Lets a test stand in for the backend: Tauri's own invoke cannot be replaced.
       host,
     };
@@ -1555,10 +1626,13 @@ export function App({ initialSettings }) {
   const projectFile = path ? fileName : `${project.name}.${FILE_EXTENSION}`;
 
   // The project as a folder: what saving writes, also before it is saved for the first time.
+  const lastPaths = useRef([]);
   const explorerPaths = useMemo(() => {
-    if (showStart || collapsed.left || collapsed.explorer) return [];
-    return [projectFile, ...Object.keys(generateCode(project, { imageData: false })), ...Object.keys(appCode), ...(project.images ?? []).map((image) => image.file), ...(project.fonts ?? []).map((font) => font.file)];
-  }, [project, projectFile, showStart, collapsed.left, collapsed.explorer, appCode]);
+    // Not in sight: as it was, without making all the code for it.
+    if (showStart || collapsed.left || panelTabs.left !== "explorer") return lastPaths.current;
+    lastPaths.current = [projectFile, ...Object.keys(generateCode(project, { imageData: false })), ...Object.keys(appCode), ...(project.images ?? []).map((image) => image.file), ...(project.fonts ?? []).map((font) => font.file)];
+    return lastPaths.current;
+  }, [project, projectFile, showStart, collapsed.left, panelTabs.left, appCode]);
 
   // Files the code view shows but does not generate.
   const extraFiles = useMemo(() => {
@@ -1593,7 +1667,7 @@ export function App({ initialSettings }) {
     const screen = project.screens.find((item) => `src/ui/screens/${names.get(item.id)}.c` === file);
     if (screen) select(screen.id);
   };
-  const status = runOpen ? t("status.run") : native === "building" ? t("status.building") : native === "running" ? t("status.native") : running ? t("status.run") : t("status.design");
+  const status = runOpen ? t("status.run") : native === "building" ? t("status.building") : debug.active ? t("debug.title") : native === "running" ? t("status.native") : running ? t("status.run") : t("status.design");
 
   return (
     <div className="app" onContextMenu={onContextMenu}>
@@ -1807,34 +1881,17 @@ export function App({ initialSettings }) {
         />
       )}
 
-      <div className="workspace" style={{ display: showStart ? "none" : undefined, gridTemplateColumns: `${collapsed.left ? 30 : sizes.left}px ${collapsed.left ? 0 : 5}px minmax(0, 1fr) ${collapsed.right ? 0 : 5}px ${collapsed.right ? 30 : sizes.right}px`, gridTemplateRows: "minmax(0, 1fr)" }}>
-        <div className="left-col">
-          {collapsed.left ? (
-            <button type="button" className="panel-strip" data-expand="left" title={t("panel.expand")} aria-label={t("panel.expand")} onClick={() => togglePanel("left")}>
-              <Icon name="unfoldLeft" size={16} />
-              <Icon name="open" />
-              <span>{t("panel.explorer")}</span>
-              <Icon name="grid" />
-              <span>{t("panel.palette")}</span>
-            </button>
-          ) : (
-            <div className="left-stack" style={{ gridTemplateRows: collapsed.explorer && collapsed.palette ? "auto auto 0 auto" : collapsed.explorer ? "auto auto 0 minmax(0, 1fr)" : collapsed.palette ? "auto minmax(0, 1fr) 0 auto" : `auto minmax(60px, ${sizes.explorer}px) 5px minmax(0, 1fr)` }}>
-              <div className="right-head" data-panel-title="left">
-                <Icon name="panelProject" />
-                <span className="panel-title-text">{t("panel.project")}</span>
-                <button type="button" className="mini" data-collapse="left" title={t("panel.collapseLeft")} aria-label={t("panel.collapseLeft")} onClick={() => togglePanel("left")}><Icon name="foldLeft" size={16} /></button>
-              </div>
-              <section className="panel" data-panel="explorer">
-                <PanelTitle t={t} id="explorer" icon="open" title={t("panel.explorer")} collapsed={collapsed.explorer} collapseIcon="collapseUp" expandIcon="collapseDown" onToggle={() => togglePanel("explorer")} />
-                {!collapsed.explorer && <Explorer t={t} title={showStart ? "" : project.name} paths={explorerPaths} current={view === "design" ? null : openName} onOpen={openFromExplorer} />}
-              </section>
-              <div className="splitter h" data-splitter="explorer" style={collapsed.explorer || collapsed.palette ? { visibility: "hidden" } : undefined} onPointerDown={beginSplit("explorer", 1)} />
-              <section className="panel" data-panel="palette">
-                <PanelTitle t={t} id="palette" icon="grid" title={t("panel.palette")} collapsed={collapsed.palette} collapseIcon="collapseUp" expandIcon="collapseDown" onToggle={() => togglePanel("palette")} />
-                {!collapsed.palette && <Palette t={t} version={project.lvgl} disabled={!editing} onDragStart={beginPaletteDrag} onAdd={addFromPalette} folds={folds} />}
-              </section>
-            </div>
-          )}
+      <div className="workspace" style={{ display: showStart ? "none" : undefined, gridTemplateColumns: `${RAIL_WIDTH + (collapsed.left ? 0 : sizes.left)}px ${collapsed.left ? 0 : 5}px minmax(0, 1fr) ${collapsed.right ? 0 : 5}px ${RAIL_WIDTH + (collapsed.right ? 0 : sizes.right)}px`, gridTemplateRows: "minmax(0, 1fr)" }}>
+        <div className="side-panel left-col">
+          <PanelRail t={t} side="left" active={panelTabs.left} collapsed={collapsed.left} onTab={(tab) => openPanelTab("left", tab)} onToggle={() => togglePanel("left")} tabs={[{ id: "explorer", icon: "open", title: t("panel.explorer") }, { id: "palette", icon: "gridIcon", title: t("panel.palette") }]} />
+          <div className="side-tabs" hidden={collapsed.left}>
+            <PanelTab id="explorer" icon="open" title={t("panel.explorer")} shown={panelTabs.left === "explorer"}>
+              <Explorer t={t} title={showStart ? "" : project.name} paths={explorerPaths} current={view === "design" ? null : openName} onOpen={openFromExplorer} />
+            </PanelTab>
+            <PanelTab id="palette" icon="gridIcon" title={t("panel.palette")} shown={panelTabs.left === "palette"}>
+              <Palette t={t} version={project.lvgl} disabled={!editing} onDragStart={beginPaletteDrag} onAdd={addFromPalette} folds={folds} />
+            </PanelTab>
+          </div>
         </div>
         <div className="splitter" data-splitter="left" style={collapsed.left ? { visibility: "hidden" } : undefined} onPointerDown={beginSplit("left", 1)} />
 
@@ -1913,34 +1970,17 @@ export function App({ initialSettings }) {
         </div>
         <div className="splitter" data-splitter="right" style={collapsed.right ? { visibility: "hidden" } : undefined} onPointerDown={beginSplit("right", -1)} />
 
-        {collapsed.right ? (
-          <div className="right-col">
-            <button type="button" className="panel-strip" data-expand="right" title={t("panel.expand")} aria-label={t("panel.expand")} onClick={() => togglePanel("right")}>
-              <Icon name="unfoldRight" size={16} />
-              <Icon name="list" />
-              <span>{t("panel.tree")}</span>
-              <Icon name="attributes" />
-              <span>{t("panel.attributes")}</span>
-            </button>
+        <div className="side-panel right-col">
+          <div className="side-tabs" hidden={collapsed.right}>
+            <PanelTab id="tree" icon="list" title={t("panel.tree")} shown={panelTabs.right === "tree"}>
+              <ComponentTree t={t} screen={activeScreen} selected={selected} shown={panelTabs.right === "tree" && !collapsed.right} onSelect={select} />
+            </PanelTab>
+            <PanelTab id="attributes" icon="attributes" title={t("panel.attributes")} shown={panelTabs.right === "attributes"}>
+              <Attributes t={t} store={store} selected={selected} readOnly={running} onImportImage={importImage} onOpenFonts={() => setDialog({ kind: "fonts" })} folds={folds} />
+            </PanelTab>
           </div>
-        ) : (
-          <div className="right-col" style={{ gridTemplateRows: collapsed.tree && collapsed.attributes ? "auto auto 0 auto" : collapsed.tree ? "auto auto 0 minmax(0, 1fr)" : collapsed.attributes ? "auto minmax(0, 1fr) 0 auto" : `auto minmax(60px, ${sizes.tree}px) 5px minmax(0, 1fr)` }}>
-            <div className="right-head" data-panel-title="right">
-              <Icon name="panelStructure" />
-              <span className="panel-title-text">{t("panel.right")}</span>
-              <button type="button" className="mini" data-collapse="right" title={t("panel.collapseRight")} aria-label={t("panel.collapseRight")} onClick={() => togglePanel("right")}><Icon name="foldRight" size={16} /></button>
-            </div>
-            <section className="panel" data-panel="tree">
-              <PanelTitle t={t} id="tree" icon="list" title={t("panel.tree")} collapsed={collapsed.tree} collapseIcon="collapseUp" expandIcon="collapseDown" onToggle={() => togglePanel("tree")} />
-              {!collapsed.tree && <ComponentTree t={t} screen={activeScreen} selected={selected} onSelect={select} />}
-            </section>
-            <div className="splitter h" data-splitter="tree" style={collapsed.tree || collapsed.attributes ? { visibility: "hidden" } : undefined} onPointerDown={beginSplit("tree", 1)} />
-            <section className="panel" data-panel="attributes">
-              <PanelTitle t={t} id="attributes" icon="attributes" title={t("panel.attributes")} collapsed={collapsed.attributes} collapseIcon="collapseUp" expandIcon="collapseDown" onToggle={() => togglePanel("attributes")} />
-              {!collapsed.attributes && <Attributes t={t} store={store} selected={selected} readOnly={running} onImportImage={importImage} onOpenFonts={() => setDialog({ kind: "fonts" })} folds={folds} />}
-            </section>
-          </div>
-        )}
+          <PanelRail t={t} side="right" active={panelTabs.right} collapsed={collapsed.right} onTab={(tab) => openPanelTab("right", tab)} onToggle={() => togglePanel("right")} tabs={[{ id: "tree", icon: "list", title: t("panel.tree") }, { id: "attributes", icon: "attributes", title: t("panel.attributes") }]} />
+        </div>
 
       </div>
 
@@ -1949,7 +1989,7 @@ export function App({ initialSettings }) {
         {toolsInstall.job && (
           <button type="button" className={toolsBusy ? "status-cell" : "status-cell warn"} data-status={toolsBusy ? "tools" : "tools-failed"} title={t("status.toolsShow")} onClick={toolsInstall.show}>
             <Icon name={toolsBusy ? "download" : "warning"} />
-            <span>{toolsBusy ? t("status.toolsInstalling", { percent: toolsInstall.job.percent }) : t("status.toolsFailed")}</span>
+            <span>{toolsBusy ? t("status.toolsInstalling", { name: toolsName, percent: toolsInstall.job.percent }) : t("status.toolsFailed", { name: toolsName })}</span>
           </button>
         )}
         {lvglInstall.job && (
@@ -2060,6 +2100,8 @@ export function App({ initialSettings }) {
           onRun={() => void commands.current.native.run()}
           onStop={() => void host.nativeStop()}
           onBuild={() => commands.current.nativeBuild.run()}
+          onDebug={cmdDebug}
+          debug={debug}
           onSettings={() => void openOverEditor("preferences", () => commands.current.preferences.run())}
           onGuide={() => {
             // The editor's own guide: the guide window opens on it (or turns to it, in front).
@@ -2100,7 +2142,7 @@ export function App({ initialSettings }) {
       {dialog?.kind === "settings" && (
         <ProjectSettings t={t} store={store} installed={installed} onVersion={changeVersion} onClose={() => setDialog(null)} onManager={() => setDialog({ kind: "manager", back: "settings" })} onConf={() => setDialog({ kind: "lvconf" })} onFonts={() => setDialog({ kind: "fonts" })} />
       )}
-      {toolsInstall.job && toolsInstall.open && <ToolsProgress t={t} job={toolsInstall.job} onHide={toolsInstall.hide} onCancel={() => { toolsInstall.markCancelling(); void host.nativeStop(); }} onRetry={() => void installTools(toolsInstall.job.only)} />}
+      {toolsInstall.job && toolsInstall.open && <ToolsProgress t={t} title={t("tools.title", { name: toolsName })} intro={toolsInstall.job.items.every((item) => item.id === "gdb") ? t("tools.introGdb") : undefined} job={toolsInstall.job} onHide={toolsInstall.hide} onCancel={() => { toolsInstall.markCancelling(); void host.nativeStop(); }} onRetry={() => void installTools(toolsInstall.job.only)} />}
       {lvglInstall.job && lvglInstall.open && <ToolsProgress t={t} id="lvgl-progress" title={t("lvgl.title", { version: lvglInstall.job.version })} intro={t("lvgl.intro")} job={lvglInstall.job} onHide={lvglInstall.hide} onCancel={() => { lvglInstall.markCancelling(); void host.lvglCancel(); }} onRetry={() => void installLvgl(lvglInstall.job.version, lvglInstall.job.again)} />}
       {dialog?.kind === "manager" && (
         <LvglManager

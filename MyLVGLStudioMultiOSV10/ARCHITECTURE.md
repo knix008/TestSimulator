@@ -211,6 +211,9 @@ Shift+F5 → native_check (도구 확인) → lvgl_installed (없으면 LVGL 관
 | `src-tauri/src/main.rs` | 창, 설정, 파일 입출력 |
 | `src-tauri/src/lvgl.rs` | LVGL 관리자: 릴리스 목록, 다운로드, 압축 해제, 삭제 |
 | `src-tauri/src/native.rs` | 네이티브 빌드와 실행, 출력 전달 |
+| `src-tauri/src/debug.rs`, `ranged.rs` | 디버그 빌드 준비와 GDB 명령 전달, zip의 일부만 HTTP로 읽기 |
+| `src/debug/` | 디버거의 모든 판단: GDB/MI 해석(`mi.js`), 세션(`session.js`), 레지스터, 중단점 저장 |
+| `src/DebugPanels.jsx`, `src/editor/debugMarks.js` | 디버깅 패널, 편집기의 중단점과 실행 줄 표시 |
 | `third_party/` | 엔진 빌드 전용 LVGL 소스. git에서 제외합니다. |
 | `test/run.mjs`, `test/gui.mjs` | 단위와 픽셀 비교 테스트, 실제 앱 GUI 테스트 |
 
@@ -289,6 +292,18 @@ F5는 `run` 라벨의 별도 Tauri 창을 엽니다. 메인 창이 문서와 이
 - Windows에서는 앱 전용 컴파일러(`src-tauri/src/toolchain.rs`)만 씁니다. WinLibs(gcc, CMake, Ninja)와 SDL2의 정해진 버전을 SHA-256으로 확인해 `%LOCALAPPDATA%\MyLVGLStudio\toolchain`에 필요한 파일만 풉니다. 빌드할 때 PATH에는 이 폴더와 Windows 폴더만 두어 다른 도구 체인이 끼어들지 않습니다. 시작할 때 없으면 자동으로 설치하고, 제거 프로그램이 지웁니다(`windows/hooks.nsh`, 업데이트 때는 유지).
 - 앱을 닫으면 실행 중인 프로그램도 함께 끝납니다.
 
+### 프로그램 아이콘
+
+- 기본 아이콘은 `scripts/generate-icons.mjs`가 그려 `src/lvgl/programIcon.js`에 넣습니다. 빌드할 때 `assets/app.ico`로 쓰며, 프로젝트 폴더에 이미 있으면 그것을 씁니다(`keep_program_icon`).
+- Windows에서는 생성된 `CMakeLists.txt`가 `windres`로 exe에 넣고, SDL이 창과 작업 표시줄에 그 아이콘을 씁니다. Linux와 macOS에서는 `src/app_icon.c`가 같은 파일의 32비트 그림을 읽어 창에 지정합니다.
+
+### 디버깅
+
+- **GDB:** Windows에서는 컴파일러와 같은 WinLibs zip에서 GDB 파일(약 11MB)만 HTTP 범위 요청으로 받아 `toolchain/gdb`에 둡니다. 파일마다 CRC를, 전체는 고정된 다이제스트를 확인합니다. 설정에서 다시 설치하거나 삭제할 수 있습니다. 다른 OS에서는 시스템의 `gdb`를 씁니다.
+- **역할:** Rust는 GDB/MI의 줄을 그대로 전달하기만 하고(`debug_send`, `debug-line`), 상태와 명령은 `src/debug/session.js`가 맡습니다. 그래서 앱 없이 Node에서 진짜 GDB로 시험합니다(`test/debugger.mjs`).
+- **빌드:** `build-debug/`에 따로 빌드합니다. 생성된 CMake 파일은 그대로 두고, `CMAKE_PROJECT_INCLUDE`로 LVGL까지 `-O0 -g`로 맞추고 출력은 파일로 보내 앱이 읽습니다.
+- **파일 이름:** 편집기의 파일과 GDB의 경로는 경로의 끝부분으로 짝짓습니다. 데이터 폴더에 한글이 있어도 됩니다. LVGL 소스는 `lvgl/...` 이름으로 읽기 전용으로 엽니다.
+
 생성되는 `main.c`는 `ML_HEADLESS`로 빌드하면 SDL 없이 한 프레임을 파일로 저장합니다. 픽셀 비교 테스트가 이 경로를 사용합니다.
 
 ## 편집 모델
@@ -336,6 +351,7 @@ F5는 `run` 라벨의 별도 Tauri 창을 엽니다. 메인 창이 문서와 이
 |---|---|
 | `npm test` | 문서 모델, 파일 형식, 설정, 테마, 배경, 코드 생성기, 내장 엔진별로 모든 위젯·속성·트리거·동작, 생성 C와 엔진의 픽셀 일치 |
 | `npm run test:gui` | 별도 빌드 폴더(`target/e2e`), 격리된 데이터 폴더와 WebView2 프로필로 실제 앱을 띄워 조작(`MLS_SETTINGS_DIR`가 있으면 단일 인스턴스를 적용하지 않음): 시작 화면, 설계, 저장, 실행, 환경 설정, 재시작 후 복원, LVGL 설치와 네이티브 실행 |
+| `npm run test:debugger` | 실제 앱에서 디버거를 설치, 재설치, 삭제하고 샘플을 디버깅. `-- --home <폴더>`로 데이터 폴더를 남겨 두면 다음부터 빠릅니다. `--part settings`, `--part debugging`으로 나누어 동시에 돌릴 수 있습니다. |
 
 픽셀 비교는 같은 프로젝트를 WebAssembly 엔진과 gcc 빌드로 각각 그려 모든 픽셀의 색을 비교합니다. 모든 위젯과 속성, 크기 형식, 정렬, 글꼴을 쓴 프로젝트(`test/features.mjs`)까지 대상입니다. 시간에 따라 변하는 스피너는 숨겨서 비교합니다.
 

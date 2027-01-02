@@ -28,15 +28,13 @@ When the app starts, a window asks whether you want to take the tutorial. Press 
 | Top | Menus (File, Edit, View, Run, Tools, Help) and the window buttons. Drag an empty area to move the window. |
 | Top right | Press the flag button to change the language. Korean shows the British flag and English shows the Korean flag. The first start uses the language chosen in the installer. |
 | Toolbar | Frequently used commands. Hover over an icon to see its name and shortcut. |
-| Upper left | Explorer: the structure and files of the project folder |
-| Lower left | Controls: the LVGL widgets you can add |
+| Left panel | Two tabs: **Explorer** (the structure and files of the project folder) and **Controls** (the LVGL widgets you can add) |
 | Centre | Screen tabs, the design surface and the code view |
-| Upper right | Component Tree: the widget hierarchy of the current screen |
-| Lower right | Attributes: the settings of the selected widget |
+| Right panel | Two tabs: **Component Tree** (the widget hierarchy of the current screen) and **Attributes** (the settings of the selected widget) |
 | Bottom | Log and build output |
 | Very bottom | Status bar. Use the grip at its right end to resize the window. |
 
-The left and right panels run down to the status bar, and the log and build output sit below the design surface. Collapse and expand panels with the arrow in a panel's title or with the panel buttons on the toolbar. The left panel is titled **Project and Controls** and the right panel **Structure and Attributes**. The ruler button on the toolbar turns the pixel rulers on and off. Drag the border between panels to resize them. Right-click anywhere for a menu that suits that spot. You can also move the border between the Component Tree and Attributes, and its position is kept for the next run.
+The left and right panels run down to the status bar, and the log and build output sit below the design surface. Switch the tabs of the left and right panels with the icon buttons down the window's edges. The ruler button on the toolbar turns the pixel rulers on and off. Drag the border between panels to resize them. Right-click anywhere for a menu that suits that spot. The panel sizes and the tabs you were on are kept for the next run.
 
 ## 2. Start Screen
 
@@ -90,9 +88,9 @@ Installing the app registers the `.mylvgl` extension with the system. File Explo
 
 ### Explorer
 
-The **Explorer** at the top of the left **Project and Controls** panel shows the structure of the project folder created when you save. For a project not yet saved, it shows exactly the structure that saving will create.
+The **Explorer** tab of the left panel shows the structure of the project folder created when you save. For a project not yet saved, it shows exactly the structure that saving will create.
 
-Press a file to open it in the code view. Pressing a screen file also takes you to that screen. The project file (`.mylvgl`) opens read-only, images show as pictures, and fonts show their file information and list of faces. Press a folder to collapse it, and use the divider bar between the Explorer and Controls to resize them.
+Press a file to open it in the code view. Pressing a screen file also takes you to that screen. The project file (`.mylvgl`) opens read-only, images show as pictures, and fonts show their file information and list of faces. Press a folder to collapse it.
 
 ### Mouse Pointer
 
@@ -129,10 +127,11 @@ When you link values between controls, they move together without any code.
 - **Show the value as text:** writes the value as the text of a target such as a Label. The value goes where `%d` is in the format. Example: `%d km/h`.
 - **Sweep by itself:** an attribute of slider, Bar, Arc and Meter. The value travels between the minimum and maximum over each given time (ms), and linked controls move with it. It moves only when running and stays still on the design surface.
 
-### Collapsing Panels
+### Panel Tabs and Collapsing
 
-- The Component Tree and Attributes each collapse with the button in their title line. When collapsed, the icon, the title and the expand button remain.
-- The **>** button on the **Structure and Attributes** line at the top of the right panel collapses the whole panel. The toolbar button does this too.
+- Each section of the left and right panels is a tab. Press an icon button at the window's edge to show that tab at the panel's full height. Hover over an icon to see its name.
+- Selecting a widget on the design surface or in the Component Tree switches the right panel to the **Attributes** tab. Selecting a screen leaves the tab as it is. A collapsed panel does not open by itself.
+- The button at the top of the edge, or the panel button on the toolbar, collapses and expands the panel. The tab buttons stay when it is collapsed, and pressing one opens the panel at that tab.
 - The attribute categories (General, Layout, Content, Style, Behaviour, Events) and the control categories (Common, Layout, Input, Display) also collapse and expand when you press their title line. The collapsed state is kept the next time you open the app.
 
 ### Fonts
@@ -319,7 +318,7 @@ The project runs in a separate run window. Mouse input reaches LVGL, so you can 
 
 ### Native Run (Shift+F5)
 
-This builds the generated C code and runs it in a separate window. It needs gcc, CMake, Ninja and SDL2. On Windows the app installs them automatically in a folder of its own when it starts (about a 290 MB download), in a progress window that lists what is being installed and what it is for, with the progress of each item, the download speed and the time left. You can keep using the app meanwhile. **Continue in the Background** closes the window, and the progress in the status bar opens it again. If the server stops answering, the window says so and tries again after 30 seconds. If you turn off **Install the compiler automatically when needed** in **Tools > Preferences > General**, they are installed at the first native run. Nothing else on the PC changes, including PATH, and uninstalling the app removes them. If the project's LVGL version is not installed, the app asks whether to download it.
+This builds the generated C code and runs it in a separate window. It needs gcc, CMake, Ninja and SDL2. On Windows the app installs them automatically in a folder of its own when it starts (about a 300 MB download), in a progress window that lists what is being installed and what it is for, with the progress of each item, the download speed and the time left. You can keep using the app meanwhile. **Continue in the Background** closes the window, and the progress in the status bar opens it again. If the server stops answering, the window says so and tries again after 30 seconds. If you turn off **Install the compiler automatically when needed** in **Tools > Preferences > General**, they are installed at the first native run. Nothing else on the PC changes, including PATH, and uninstalling the app removes them. If the project's LVGL version is not installed, the app asks whether to download it.
 
 The first build of each version compiles all of LVGL, so it takes time. Build results are kept, so after that only changed files are recompiled. Progress appears in the **Build** tab at the bottom. To end the run, press the stop button on the toolbar or close the run window.
 
@@ -333,6 +332,8 @@ Under **Tools > LVGL Manager** you can install and remove versions and check the
 - If GitHub cannot be reached, only known versions are shown.
 
 If something that was downloaded seems damaged, **Tools > Preferences > Downloads** has **Download Again** for each package (the compiler and build tools, SDL2) and each LVGL version. The new copy replaces the old one only once it is complete, so if this fails or is cancelled, what you have stays as it is. The build results concerned are removed, and the next native run compiles them again.
+
+On the same page, the **Debugger** is installed with **Download**, replaced with **Reinstall** and removed with **Delete**. Building and running still work without it, and it is downloaded again when debugging starts. How to debug is in the [Code Editor Guide](CodeEditor.en.md).
 
 Designing screens and running inside the app do not need the source to be installed.
 
@@ -392,6 +393,7 @@ Saving creates the following files in the project folder.
 | `lib/mvvm/` | The binding library (`mvvm.h` works without LVGL) |
 | `src/app/` | Your logic. Written once, when missing, and never overwritten. |
 | `assets/images/` | The original imported images |
+| `assets/app.ico` | The icon of the program a native run builds. A default one is there; put another `.ico` file in its place to build with that one |
 | `src/main.c`, `CMakeLists.txt`, `config/lv_conf.h` | Files for running on the desktop |
 
 If you delete a screen, an image or a ViewModel and save, `src/ui/screens/`, `src/ui/images/` and `src/glue/` lose its files too. Keep the files you write yourself in `src/app/`, not in these folders.
@@ -424,7 +426,7 @@ Edit the logic and the generated code in a window of its own, and run it from th
 | Left, **Logic (src/app)** | Your logic files. New file (+), rename, delete (press twice). Subfolders work too (`tools/util.c`). |
 | Left, **Generated code** | The files made from the design. Those with a lock are read only. |
 | Centre | A CodeMirror editor: line numbers, C/C++ colours, matching brackets, code folding, several selections (Alt+drag). Each file has its own undo history, kept when you switch tabs. Typing completes ViewModel functions, library functions and C words (arrow keys, Enter, Esc, Ctrl+Space). A line with a problem is marked beside its number; point at it to read the problem. |
-| Top, toolbar | New file, save, rename, delete / undo, redo / cut, copy, paste / find, replace, go to line / comment, indent, outdent / **Build** (Ctrl+B: saves and only builds), **Run** (F5: saves everything, even what was just typed, builds with gcc and runs it in a window of its own), **Stop** (Shift+F5), **Clean build** (deletes the native build of this LVGL version; the next run builds everything again, LVGL too). Editing buttons are off in a read-only file. |
+| Top, toolbar | New file, save, rename, delete / undo, redo / cut, copy, paste / find, replace, go to line / comment, indent, outdent / **Build** (Ctrl+B: saves and only builds), **Start debugging** (F5), **Run without debugging** (Ctrl+F5: saves everything, even what was just typed, builds with gcc and runs it in a window of its own), **Stop** (Shift+F5), **Clean build** (deletes the native build of this LVGL version; the next run builds everything again, LVGL too). Editing buttons are off in a read-only file. |
 | Right-click | Code: undo, redo, cut, copy, paste, delete, select all, comment, indent, outdent, find, replace, go to line, run, stop, and, on a `vm_` name, open that ViewModel's file. File list and tabs: open, rename, delete, new file, copy path. |
 | Bottom, status line | Save state and logic folder, line and column, characters selected, font size (smaller, bigger) and word wrap. Font size and word wrap are remembered. |
 | Bottom, **Build**, **Program output**, **Problems** | The build output, what the program prints with `printf`, and the problems of the code. An entry with a file and a line goes to that line. |
@@ -448,8 +450,9 @@ Edit the logic and the generated code in a window of its own, and run it from th
 | Del | Delete |
 | Arrow keys, Shift+arrow keys | Move by 1 pixel, 10 pixels |
 | F5, Shift+F5 | Run inside the app, native run |
+| Alt+F5 | Debug natively |
 | Ctrl+B | Build only (without running) |
-| Ctrl+E | Code editor (in it: F5 run, Shift+F5 stop, Ctrl+S save, Ctrl+Z / Ctrl+Y undo / redo, Ctrl+F find, Ctrl+H replace, Ctrl+G go to line, Ctrl+/ comment, Ctrl+] / Ctrl+[ indent / outdent; Esc never closes the window) |
+| Ctrl+E | Code editor (in it: F5 start debugging, Ctrl+F5 run, Shift+F5 stop, F9 breakpoint, F10 / F11 step, Ctrl+S save, Ctrl+Z / Ctrl+Y undo / redo, Ctrl+F find, Ctrl+H replace, Ctrl+G go to line, Ctrl+/ comment, Ctrl+] / Ctrl+[ indent / outdent; Esc never closes the window) |
 
 ## 11. Troubleshooting
 

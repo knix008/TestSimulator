@@ -459,6 +459,8 @@ const DOING = {
 async function selectInTree(screen, type, nth) {
   const id = await nodeId(screen, type, nth);
   const selector = `[data-tree="${id}"]`;
+  // The tree is a tab of its own.
+  await clickUntil('[data-panel-tab="tree"]', `window.__mls.panelTabs().right === "tree"`);
   if (await js(`!!document.querySelector(${q(selector)})`)) await clickUntil(selector, `window.__mls.selected() === ${q(id)}`);
   else throw new Error(`no row for ${id} in the tree`);
   await hold(400);
