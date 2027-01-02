@@ -42,17 +42,25 @@ impl Station {
     /// Brings a door to how it should stand now. Answers its name when it should open and its terminal
     /// did not hear it.
     pub(crate) fn stand(&self, c: &Db, id: i64) -> Result<Option<String>, Fail> {
-        let Some(o) = db::row(c, "SELECT o.sn, o.number, o.name, o.held, o.locked, o.terms, o.mode, o.opened, d.kind, d.seen, d.name AS device FROM doors o JOIN devices d ON d.sn = o.sn WHERE o.id = ?1", [id])? else { return Ok(None) };
+        let Some(o) = db::row(c, "SELECT o.sn, o.number, o.name, o.held, o.locked, COALESCE(o.forced, '') AS forced, o.terms, o.mode, o.opened, d.kind, d.seen, d.name AS device FROM doors o JOIN devices d ON d.sn = o.sn WHERE o.id = ?1", [id])? else { return Ok(None) };
         let r = rule_of(&o);
         let opened = || -> Result<bool, Fail> {
             let Some(since) = span_now(&days(c, &r["open"])?) else { return Ok(false) };
             Ok(r["first"] != true || t(&o, "opened") >= format!("{} {since}", &local_time()[..10]).as_str())
         };
+        let at = local_time();
+        let (begins, over) = t(&o, "forced").split_once('|').unwrap_or(("", ""));
+        if !over.is_empty() && over <= at.as_str() { c.execute("UPDATE doors SET forced = '' WHERE id = ?1", [id])?; }
+        let forced = !over.is_empty() && begins <= at.as_str() && at.as_str() < over;
         let mode = if zones(c, "fire")?.iter().any(|x| t(x, "state") == "fire" && has(&x["config"]["doors"], id)) { "fire" }
-            else if o["locked"] == 1 || open_now(&days(c, &r["lock"])?) { "lock" }
+            // Of what was done by hand the last counts; both come before the clock.
+            else if o["locked"] == 1 { "lock" } else if forced { "force" }
+            else if open_now(&days(c, &r["lock"])?) { "lock" }
             else if opened()? { "open" } else { "" };
         let was = t(&o, "mode");
-        let hold = mode == "fire" || mode == "open";
+        let hold = ["fire", "open", "force"].contains(&mode);
+        // A guard is not to take it for somebody breaking in.
+        if mode == "force" && was != "force" { self.promise(id, "") }
         if was == mode && (o["held"] == 1) == hold { return Ok(None) }
         c.execute("UPDATE doors SET mode = ?2, held = ?3 WHERE id = ?1", params![id, mode, hold])?;
         if (was == "lock") != (mode == "lock") {
@@ -72,12 +80,53 @@ impl Station {
             let id = d["id"].as_i64().unwrap_or(0);
             if !(only.is_empty() || only.contains(&id)) || (d["locked"] == 1) == on { continue }
             c.execute("UPDATE doors SET locked = ?2 WHERE id = ?1", params![id, on])?;
+            if on { c.execute("UPDATE doors SET forced = '' WHERE id = ?1", [id])?; }
             self.stand(c, id)?;
             names.push(t(&d, "name").to_string());
         }
         if names.is_empty() { return Ok(()) }
         self.tell_to_ask(c)?;
         self.note(c, who, if on { "doors-locked" } else { "doors-unlocked" }, &names.join(", "))
+    }
+    /// Keeps doors open whatever the clock says, or ends that: { on, doors, minutes } from now, 0
+    /// until it is ended, or { from, until } as "2027-01-31 08:00". Answers the doors whose terminal
+    /// is away: they stay as they are, as one that opens an hour later would be a danger.
+    pub(crate) fn hold_doors(&self, c: &Db, b: &Value, who: &str) -> Result<Value, Fail> {
+        let (on, only) = (b["on"] == true, crate::api::ids(&b["doors"]));
+        let moment = |k: &str| -> Result<Option<String>, Fail> {
+            let v = t(b, k).replace('T', " ");
+            if v.is_empty() { return Ok(None) }
+            chrono::NaiveDateTime::parse_from_str(&if v.len() == 16 { format!("{v}:00") } else { v }, "%Y-%m-%d %H:%M:%S").map(|d| Some(d.format("%Y-%m-%d %H:%M:%S").to_string())).map_err(|_| Fail(400, "dates".into()))
+        };
+        let at = local_time();
+        let minutes = b["minutes"].as_i64().unwrap_or(0).clamp(0, 60 * 24 * 31);
+        let begins = moment("from")?.unwrap_or_else(|| at.clone());
+        let over = moment("until")?.unwrap_or_else(|| if minutes > 0 { (chrono::Local::now() + chrono::Duration::minutes(minutes)).format("%Y-%m-%d %H:%M:%S").to_string() } else { "9999-12-31 00:00:00".into() });
+        if on && (over <= begins || over <= at) { return fail(400, "dates") }
+        let all: Vec<Value> = db::rows(c, "SELECT o.id, o.name, COALESCE(o.forced, '') AS forced, d.seen FROM doors o JOIN devices d ON d.sn = o.sn WHERE d.approved = 1 ORDER BY o.id", ())?.into_iter().filter(|d| only.is_empty() || d["id"].as_i64().is_some_and(|i| only.contains(&i))).collect();
+        if all.is_empty() { return fail(404, "missing") }
+        let (mut names, mut away, mut wanted) = (vec![], vec![], vec![]);
+        for d in &all {
+            if on && begins <= at && now() - d["seen"].as_i64().unwrap_or(0) > 15_000 { away.push(t(d, "name").to_string()); continue }
+            if on || !t(d, "forced").is_empty() { wanted.push(d["id"].as_i64().unwrap_or(0)); names.push(t(d, "name").to_string()); }
+        }
+        if on && wanted.is_empty() { return fail(409, "device-offline") }
+        // Everything is looked at before anything changes.
+        if on {
+            for z in zones(c, "interlock")? { if wanted.iter().filter(|i| has(&z["config"]["doors"], **i)).count() > 1 { return fail(409, "interlock") } }
+            if begins <= at { for id in &wanted { if self.another_open(c, *id)? { return fail(409, "interlock") } } }
+        }
+        for id in &wanted {
+            c.execute("UPDATE doors SET forced = ?2 WHERE id = ?1", params![*id, if on { format!("{begins}|{over}") } else { String::new() }])?;
+            if on { c.execute("UPDATE doors SET locked = 0 WHERE id = ?1", [*id])?; }
+            self.stand(c, *id)?;
+        }
+        if !names.is_empty() {
+            self.tell_to_ask(c)?;
+            let span = if !on { String::new() } else { format!(" ({} ~ {})", &begins[..16], if over.starts_with("9999") { "" } else { &over[..16] }) };
+            self.note(c, who, if on { "doors-held" } else { "doors-released" }, &format!("{}{span}", names.join(", ")))?;
+        }
+        Ok(json!({ "doors": names.len(), "away": away }))
     }
     /// Opens a door for a moment, or ends its alarm.
     pub(crate) fn door_command(&self, c: &Db, id: i64, open: bool, who: &str) -> Result<(), Fail> {
@@ -182,7 +231,7 @@ impl Station {
         let r = self.work(|c| {
             let before = db::number(c, "SELECT max(id) FROM events", ())?;
             let mut moved = false;
-            for d in db::rows(c, "SELECT id, mode FROM doors WHERE terms <> '' OR locked = 1 OR mode <> ''", ())? {
+            for d in db::rows(c, "SELECT id, mode FROM doors WHERE terms <> '' OR locked = 1 OR mode <> '' OR forced <> ''", ())? {
                 let id = d["id"].as_i64().unwrap_or(0);
                 self.stand(c, id)?;
                 moved |= db::row(c, "SELECT mode FROM doors WHERE id = ?1", [id])?.is_some_and(|n| n["mode"] != d["mode"]);

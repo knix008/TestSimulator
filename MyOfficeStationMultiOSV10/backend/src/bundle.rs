@@ -43,9 +43,19 @@ impl Station {
     pub(crate) fn bundle_in(&self, c: &Db, d: &Value, r: &Request) -> Result<Response, Fail> {
         let v: Value = serde_json::from_slice(&r.body).map_err(|_| Fail(400, "not JSON".into()))?;
         let Some(all) = v["people"].as_array().filter(|a| a.len() <= 2000) else { return fail(400, "people?") };
+        let mut moved = String::new();
         for p in all {
             let mut f = push::Fields::new();
             for k in ["pin", "name"] { f.insert(k.into(), t(p, k).into()); }
+            // Terminals number people by themselves: two may have given the same number. The one who
+            // comes second gets another one, and the terminal is told.
+            let (pin, name) = (t(p, "pin"), push::safe(t(p, "name")).chars().take(80).collect::<String>());
+            if p["photo"].is_string() && push::pin_ok(pin) && !name.is_empty() && db::row(c, "SELECT name FROM people WHERE pin = ?1", [pin])?.is_some_and(|u| t(&u, "name") != name) {
+                let to = self.another_number(c, t(d, "sn"), &name, t(p, "print"))?;
+                self.note(c, t(d, "sn"), "person-renumbered", &format!("{pin} → {to}"))?;
+                moved += &format!("PIN={pin} TO={to}\n");
+                f.insert("pin".into(), to);
+            }
             f.insert("consent".into(), "1".into());
             f.insert("enrolled".into(), "1".into());
             self.introduced(c, t(d, "sn"), &f)?;
@@ -53,7 +63,44 @@ impl Station {
             if let Some(b) = p["print"].as_str() { f.insert("print".into(), b.into()); }
             if f.contains_key("content") { self.enrolled(c, t(d, "sn"), &f)? } else { self.printed(c, t(d, "sn"), &f)? }
         }
-        Ok(Response::text(200, format!("OK: {}", all.len())))
+        Ok(Response::text(200, format!("OK: {}\n{moved}", all.len())))
+    }
+    /// A free number. Somebody who got one already, when that answer was lost, gets the same again.
+    fn another_number(&self, c: &Db, sn: &str, name: &str, print: &str) -> Result<String, Fail> {
+        let print = push::print_of(print);
+        for u in db::rows(c, "SELECT u.id, u.pin FROM people u JOIN device_people p ON p.pin = u.pin WHERE p.sn = ?1 AND u.name = ?2", params![sn, name])? {
+            if print.is_some() && self.print(c, u["id"].as_i64().unwrap_or(0))? == print { return Ok(t(&u, "pin").into()) }
+        }
+        let used: std::collections::HashSet<i64> = db::rows(c, "SELECT pin FROM people", ())?.iter().filter_map(|u| t(u, "pin").parse().ok()).collect();
+        Ok((5001..).find(|n| !used.contains(n)).unwrap_or(5001).to_string())
+    }
+
+    /// Whom a terminal gets. People come to it by the access groups that may use its doors, and the
+    /// doors of a new one are in none. `people`: "groups" with `groups`, or "all" who are registered
+    /// now, in a group of that `name`. Anything else: nobody more than before.
+    pub(crate) fn give_people(&self, c: &Db, sn: &str, b: &Value, who: &str) -> Result<(), Fail> {
+        let groups = match t(b, "people") {
+            "groups" => crate::api::ids(&b["groups"]),
+            "all" => {
+                let name = crate::api::name_of(b)?;
+                let id = match db::row(c, "SELECT id FROM access_groups WHERE name = ?1", [&name])? {
+                    Some(g) => g["id"].as_i64().unwrap_or(0),
+                    None => { let id = c.next("access_groups")?; c.execute("INSERT INTO access_groups (id, name) VALUES (?1, ?2)", params![id, &name])?; id }
+                };
+                let there: std::collections::HashSet<i64> = db::rows(c, "SELECT person FROM person_groups WHERE grp = ?1", [id])?.iter().filter_map(|p| p["person"].as_i64()).collect();
+                for p in db::rows(c, "SELECT id FROM people WHERE active = 1 AND visitor IS NULL", ())?.iter().filter_map(|p| p["id"].as_i64()).filter(|p| !there.contains(p)) { c.execute("INSERT INTO person_groups (person, grp) VALUES (?1, ?2)", params![p, id])?; }
+                vec![id]
+            }
+            _ => return Ok(()),
+        };
+        for g in &groups {
+            if db::number(c, "SELECT count(*) FROM access_groups WHERE id = ?1", [*g])? == 0 { return fail(404, "missing") }
+            for d in db::rows(c, "SELECT id FROM doors WHERE sn = ?1", [sn])?.iter().filter_map(|d| d["id"].as_i64()) {
+                // A time that was chosen for this door stays.
+                if db::number(c, "SELECT count(*) FROM group_doors WHERE grp = ?1 AND door = ?2", params![*g, d])? == 0 { c.execute("INSERT INTO group_doors (grp, door, schedule) VALUES (?1, ?2, 1)", params![*g, d])?; }
+            }
+        }
+        self.note(c, who, "device-people", &format!("{sn} {}", if t(b, "people") == "all" { "*".to_string() } else { groups.len().to_string() }))
     }
     /// Numbers without a picture: for somebody who agreed, and only when they are news.
     fn printed(&self, c: &Db, sn: &str, f: &push::Fields) -> Result<(), Fail> {

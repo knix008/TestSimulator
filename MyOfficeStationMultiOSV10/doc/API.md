@@ -40,13 +40,15 @@ Roles: **v** `viewer` (in the program: user), **o** `operator` (user who may man
 | `GET doors` | v | |
 | `PUT doors/{id}` | a | `name`, `seconds`, `camera`, and `rule`: `open`, `lock` (schedules), `first`, `ways` (`face`, `card`, `password`, `finger`, `palm`, `qr`), `two`, `second` (group) |
 | `POST lockdown` | o | `on`, `doors` (none: every door) |
+| `POST doors/hold` | o | keeps doors open: `on`, `doors`, and `minutes` (0: until it is ended) or `from` and `until` (`YYYY-MM-DD HH:MM`); answers `doors`: how many, and `away`: names of doors that could not be reached. With `on` false it ends; without `doors`, for all |
 | `GET plans`, `GET plans/{id}/picture` | v | |
-| `POST plans`, `PUT plans/{id}`, `DELETE plans/{id}` | a | `name`, `level`, `width` (m), `walls`, `spots` (`kind`, `id` or `sn` and `door`, `x`, `y` in thousandths, `z` in cm, `turn`, `model`), `picture` (Base64; empty removes it) |
+| `POST plans`, `PUT plans/{id}`, `DELETE plans/{id}` | a | `name`, `level`, `width` (m), `walls`, `spots` (`kind`: `door`, `device`, `camera`, `zone` or `item`, that is furniture, parts of the building and planned devices; `id` or `sn` and `door`, `x`, `y` in thousandths, `z` in cm, `turn`, `model`, `size` in %), `picture` (Base64; empty removes it) |
 | `POST doors/{id}/open`, `POST doors/{id}/quiet` | o | open; silence the alarm |
 | `GET devices`, `GET devices/{sn}/commands` | v | |
 | `POST devices/virtual` | a | a virtual terminal; with `osdp` a controller with virtual readers |
 | `PUT devices/{sn}`, `DELETE devices/{sn}` | a | rename; remove |
-| `POST devices/{sn}/approve`, `…/sync`, `…/reboot` | a | |
+| `POST devices/{sn}/approve`, `…/sync`, `…/reboot` | a | `approve` also takes what `people` takes |
+| `POST devices/{sn}/people` | a | sends people down and lets them in at its doors: `people` is `groups` with `groups`, or `all` with the `name` of the group to put them in |
 | `POST devices/{sn}/collect` | a | bring everybody registered at one of our face terminals here |
 | `POST search`, `GET search` | a | search the network (`range`); what was found so far |
 | `POST tap` | o | somebody stands before a virtual terminal: `sn`, `door`, `floor`, and `pin` with `way`, or `card`, or `qr` |

@@ -70,6 +70,43 @@ fn doors_open_and_lock_by_the_clock() {
 }
 
 #[test]
+fn doors_are_kept_open_by_hand() {
+    let h = House::new(2);
+    let all = h.times("all day", "00:00", "23:59");
+    let hold = |b: Value| { let r = h.s.call("POST", "doors/hold", b); h.settled(); r };
+    let now = |n: usize| (h.door(n)["mode"].as_str().unwrap().to_string(), h.door(n)["held"].as_i64().unwrap_or(0));
+    let is = |m: &str, n: i64| (m.to_string(), n);
+    // Against the clock, which has locked it; then the clock counts again.
+    h.rule(1, json!({ "lock": all })).unwrap();
+    assert_eq!(hold(json!({ "on": true, "doors": [h.doors[0]], "minutes": 5 })).unwrap(), json!({ "doors": 1, "away": [] }));
+    assert_eq!((now(1), now(2)), (is("force", 1), is("", 0)));
+    hold(json!({ "on": false, "doors": [h.doors[0]] })).unwrap();
+    assert_eq!(now(1), is("lock", 0));
+    // What was done last counts.
+    h.s.post("lockdown", json!({ "on": true }));
+    hold(json!({ "on": true })).unwrap();
+    assert_eq!((now(1), now(2)), (is("force", 1), is("force", 1)));
+    h.s.post("lockdown", json!({ "on": true }));
+    h.settled();
+    assert_eq!((now(2), h.door(2)["forced"].as_str()), (is("lock", 0), Some("")));
+    h.s.post("lockdown", json!({ "on": false }));
+    // For later: nothing happens yet. Times that are over or the wrong way round are refused.
+    hold(json!({ "on": true, "doors": [h.doors[1]], "from": "2999-01-01T08:00", "until": "2999-01-01T10:00" })).unwrap();
+    assert_eq!((now(2), h.door(2)["forced"].as_str()), (is("", 0), Some("2999-01-01 08:00:00|2999-01-01 10:00:00")));
+    for (a, b) in [("2001-01-01 08:00", "2001-01-01 10:00"), ("2999-01-02 08:00", "2999-01-01 08:00"), ("soon", "later")] { assert_eq!(why(hold(json!({ "on": true, "doors": [h.doors[1]], "from": a, "until": b }))), "dates"); }
+    hold(json!({ "on": false })).unwrap();
+    assert_eq!(h.door(2)["forced"], "");
+    // It ends by itself when its time is over.
+    let soon = (chrono::Local::now() + chrono::Duration::seconds(3)).format("%Y-%m-%d %H:%M:%S").to_string();
+    hold(json!({ "on": true, "doors": [h.doors[1]], "until": soon })).unwrap();
+    assert_eq!(now(2), is("force", 1));
+    until("the end", || now(2) == is("", 0) && h.door(2)["forced"] == "");
+    // Never both doors of an airlock.
+    h.zone("interlock", json!({ "doors": h.doors }));
+    assert_eq!(why(hold(json!({ "on": true }))), "interlock");
+}
+
+#[test]
 fn two_ways_and_two_people() {
     let h = House::new(2);
     h.rule(1, json!({ "ways": ["card", "face", "nonsense"] })).unwrap();
@@ -180,9 +217,9 @@ fn plans_keep_places_and_a_picture() {
     assert_eq!(why(s.call("POST", "plans", json!({ "name": " " }))), "name-missing");
     assert_eq!(why(s.call("POST", "plans", json!({ "name": "x", "picture": "aGVsbG8=" }))), "photo");
     let png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
-    let id = s.post("plans", json!({ "name": "1F", "picture": png, "spots": [{ "kind": "door", "id": 7, "x": -5, "y": 2000 }, { "kind": "cat", "id": 1 }] }))["id"].clone();
+    let id = s.post("plans", json!({ "name": "1F", "picture": png, "spots": [{ "kind": "door", "id": 7, "x": -5, "y": 2000 }, { "kind": "cat", "id": 1 }, { "kind": "item", "model": "sofa", "x": 10, "y": 20, "turn": -90, "size": 9000 }] }))["id"].clone();
     let p = s.get("plans")[0].clone();
-    assert_eq!((p["spots"].clone(), p["picture"].clone(), s.get(&format!("plans/{id}/picture"))), (json!([{ "kind": "door", "id": 7, "x": 0, "y": 1000 }]), json!(1), json!(png)));
+    assert_eq!((p["spots"].clone(), p["picture"].clone(), s.get(&format!("plans/{id}/picture"))), (json!([{ "kind": "door", "id": 7, "x": 0, "y": 1000 }, { "kind": "item", "id": 0, "model": "sofa", "x": 10, "y": 20, "turn": 270, "size": 400 }]), json!(1), json!(png)));
     s.call("PUT", &format!("plans/{id}"), json!({ "name": "2F", "spots": [] })).unwrap();
     assert_eq!((s.get("plans")[0]["name"].clone(), s.get("plans")[0]["picture"].clone()), (json!("2F"), json!(1)));
     s.call("PUT", &format!("plans/{id}"), json!({ "name": "2F", "spots": [], "picture": "" })).unwrap();

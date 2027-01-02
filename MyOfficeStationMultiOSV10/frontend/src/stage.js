@@ -3,7 +3,8 @@
 import * as THREE from './three/three.module.js';
 import { OrbitControls } from './three/OrbitControls.js';
 import { RoomEnvironment } from './three/RoomEnvironment.js';
-import { DOOR, DOOR_HIGH, desk, door, gear, own, table } from './gear.js';
+import { DOOR, DOOR_HIGH, MODELS, door, gear, own } from './gear.js';
+import { ITEMS, interior } from './interior.js';
 
 const HIGH = 2.7; const THICK = 0.14; const SLAB = 0.18;
 /** Gives back what a thing took of the graphics card. A box can have a material for each side. */
@@ -67,7 +68,8 @@ export class Stage {
     if (more) this.draw(); else this.last = undefined;
   }
 
-  /** floors: [{ width, shape, picture (an image or null), walls, sample, spots: [{ kind, model, x, y, z, turn, zone }] }].
+  /** floors: [{ width, shape, picture (an image or null), walls, more (things that cannot be
+   *  chosen), spots: [{ kind, model, x, y, z, turn, size }] }].
    *  Places in thousandths. `stay` keeps the point of view. */
   build(floors, stay = false) {
     for (const f of this.floors) f.root.traverse(waste);
@@ -80,7 +82,7 @@ export class Stage {
       const side = new THREE.MeshStandardMaterial({ color: '#aab4c0', roughness: 0.8 }); const top = new THREE.MeshStandardMaterial({ color: '#fff', roughness: 0.72 });
       if (f.picture) { const t = new THREE.Texture(f.picture); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.needsUpdate = true; top.map = t; } else top.color.set('#dfe5ec');
       const slab = new THREE.Mesh(new THREE.BoxGeometry(w, SLAB, d), [side, side, top, side, side, side]); slab.position.y = -SLAB / 2; slab.receiveShadow = slab.castShadow = true; slab.userData.floor = n; root.add(slab); out.slab = slab;
-      if (f.sample) { const s = w / 1000; const at = (x, y) => [(x - 500) * s, (y - 300) * s]; for (const [x, y, a, b] of [[110, 110, 70, 44], [110, 190, 70, 44], [400, 120, 150, 60], [680, 110, 50, 120], [780, 110, 50, 120], [130, 430, 200, 60]]) { const o = desk(a * s, b * s); const [px, pz] = at(x + a / 2, y + b / 2); o.position.set(px, 0, pz); root.add(o); } for (const x of [700, 840]) { const o = table(34 * s); const [px, pz] = at(x, 460); o.position.set(px, 0, pz); root.add(o); } }
+      for (const s of f.more ?? []) { const o = this.thing(out, s, n, -1); o.traverse((m) => { delete m.userData.spot; }); }
       f.spots.forEach((s, i) => { out.things.push(this.thing(out, s, n, i)); });
       this.wall(out);
       return out;
@@ -94,13 +96,19 @@ export class Stage {
   at(f, s) { return [(s.x / 1000 - 0.5) * f.w, (s.y / 1000 - 0.5) * f.d]; }
   thing(f, s, n, i) {
     if (!s.kind) return null;
+    // A camera or terminal that is only planned looks like one.
+    const planned = s.kind === 'item' && !ITEMS[s.model]; const kind = planned ? (MODELS.camera[s.model] ? 'camera' : 'device') : s.kind;
     const [x, z] = this.at(f, s); let o; const near = nearest(f.walls, x, z); const fixed = near && near.off < 0.45;
     if (s.kind === 'door') { o = door(); o.position.set(x, 0, z); o.rotation.y = fixed ? Math.atan2(-(f.walls[near.i][3] - f.walls[near.i][1]), f.walls[near.i][2] - f.walls[near.i][0]) : rad(s.turn ?? 0); if (fixed) { o.position.x = near.x; o.position.z = near.z; } }
     else if (s.kind === 'zone') { o = new THREE.Group(); const m = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.62, 0.03, 48), new THREE.MeshStandardMaterial({ color: '#111', emissive: '#22c55e', emissiveIntensity: 0.9, transparent: true, opacity: 0.55 })); m.position.y = 0.02; o.add(m); o.position.set(x, 0, z); o.userData.state = (v) => m.material.emissive.set({ granted: '#22c55e', denied: '#f59e0b', alarm: '#ef4444' }[v.color] ?? '#3b82f6'); }
-    else {
-      const y = (s.z ?? 130) / 100; o = new THREE.Group(); const body = gear(s.kind, s.model, fixed ? 0 : y); o.add(body); o.position.set(x, y, z); o.rotation.y = rad(s.turn ?? 0); o.userData = { state: body.userData.state, body, grows: fixed };
+    else if (kind === 'item') {
+      const it = ITEMS[s.model]; const k = (s.size ?? 100) / 100; o = new THREE.Group(); const body = interior(s.model, k); o.add(body); o.position.set(x, (s.z ?? it.up) / 100, z); o.rotation.y = rad(s.turn ?? 0); o.userData.high = it.h * (it.into ? 1 : k);
+      if (it.into && fixed) { const w = f.walls[near.i]; o.position.x = near.x; o.position.z = near.z; o.rotation.y = Math.atan2(-(w[3] - w[1]), w[2] - w[0]); }
+    } else {
+      const y = (s.z ?? 130) / 100; o = new THREE.Group(); const body = gear(kind, s.model, fixed ? 0 : y); o.add(body); o.position.set(x, y, z); o.rotation.y = rad(s.turn ?? 0); o.userData = { state: body.userData.state, body, grows: fixed };
       if (fixed) { o.position.x = near.x + near.nx * (THICK / 2 + 0.002); o.position.z = near.z + near.nz * (THICK / 2 + 0.002); }
-      if (s.kind === 'camera') { const a = rad(74); const c = new THREE.Mesh(new THREE.CircleGeometry(5.2, 40, -Math.PI / 2 - a / 2, a), new THREE.MeshBasicMaterial({ color: '#3b9dff', transparent: true, opacity: 0.17, depthWrite: false, side: THREE.DoubleSide })); c.rotation.x = -Math.PI / 2; c.position.y = 0.025 - y; c.renderOrder = 2; c.userData.sight = true; o.add(c); }
+      if (planned) body.userData.state({ color: 'off', on: false });
+      if (kind === 'camera') { const a = rad(74); const c = new THREE.Mesh(new THREE.CircleGeometry(5.2, 40, -Math.PI / 2 - a / 2, a), new THREE.MeshBasicMaterial({ color: '#3b9dff', transparent: true, opacity: 0.17, depthWrite: false, side: THREE.DoubleSide })); c.rotation.x = -Math.PI / 2; c.position.y = 0.025 - y; c.renderOrder = 2; c.userData.sight = true; o.add(c); }
     }
     o.traverse((m) => { if (!m.userData.sight) m.userData.spot = [n, i]; }); f.root.add(o); return o;
   }
@@ -113,8 +121,8 @@ export class Stage {
     f.walls.forEach(([ax, az, bx, bz], i) => {
       const n = Math.hypot(bx - ax, bz - az); const angle = Math.atan2(-(bz - az), bx - ax); const own1 = i === f.marked ? marked : face;
       const piece = (from, to, low, high) => { if (to - from < 0.01) return; const m = new THREE.Mesh(new THREE.BoxGeometry(to - from, high - low, THICK), [own1, own1, cap, own1, own1, own1]); const k = (from + to) / 2 / n; m.position.set(ax + (bx - ax) * k, (low + high) / 2, az + (bz - az) * k); m.rotation.y = angle; m.castShadow = !this.clear; m.receiveShadow = true; m.userData.wall = i; f.root.add(m); f.pieces.push(m); };
-      const gaps = f.spots.filter((s) => s.kind === 'door').map((s) => nearest(f.walls, ...this.at(f, s))).filter((p) => p && p.i === i && p.off < 0.45).map((p) => p.k * n).sort((a, b) => a - b);
-      let from = -THICK / 2; for (const g of gaps) { piece(from, g - DOOR / 2 - 0.05, 0, HIGH); piece(Math.max(from, g - DOOR / 2 - 0.05), g + DOOR / 2 + 0.05, DOOR_HIGH + 0.05, HIGH); from = g + DOOR / 2 + 0.05; } piece(from, n + THICK / 2, 0, HIGH);
+      const gaps = [...f.spots, ...(f.more ?? [])].map((s) => [s, s.kind === 'door' ? { w: DOOR, low: 0, high: DOOR_HIGH + 0.05 } : ITEMS[s.model]?.into ? { ...ITEMS[s.model], w: ITEMS[s.model].w * ((s.size ?? 100) / 100) } : null]).filter(([, h]) => h).map(([s, h]) => { const p = nearest(f.walls, ...this.at(f, s)); const up = h.low ? (s.z ?? h.up) / 100 - h.low : 0; return p && p.i === i && p.off < 0.45 ? { at: p.k * n, half: h.w / 2 + (h.low ? 0 : 0.05), low: h.low + up, high: Math.min(HIGH, h.high + up) } : null; }).filter(Boolean).sort((a, b) => a.at - b.at);
+      let from = -THICK / 2; for (const g of gaps) { const a = Math.max(from, g.at - g.half); const b = Math.min(n + THICK / 2, g.at + g.half); piece(from, a, 0, HIGH); if (g.low > 0.01) piece(a, b, 0, g.low); if (HIGH - g.high > 0.01) piece(a, b, g.high, HIGH); from = Math.max(from, b); } piece(from, n + THICK / 2, 0, HIGH);
     });
   }
   /** Other walls, while they are drawn. */
@@ -128,7 +136,7 @@ export class Stage {
   /** Where a spot is in the picture, in points; nothing when it is behind the viewer. */
   where(n, i) {
     const o = this.floors[n]?.things[i]; if (!o) return null;
-    const v = o.getWorldPosition(new THREE.Vector3()); v.y += o.userData.leaf ? DOOR_HIGH + 0.45 : o.userData.grows ? 0.2 * o.userData.body.scale.x : 0.3; v.project(this.eye); if (v.z > 1) return null;
+    const v = o.getWorldPosition(new THREE.Vector3()); v.y += o.userData.leaf ? DOOR_HIGH + 0.45 : o.userData.high ? o.userData.high + 0.15 : o.userData.grows ? 0.2 * o.userData.body.scale.x : 0.3; v.project(this.eye); if (v.z > 1) return null;
     return [((v.x + 1) / 2) * this.canvas.clientWidth, ((1 - v.y) / 2) * this.canvas.clientHeight];
   }
   /** The left front corner of a floor, for its name. */
@@ -147,18 +155,29 @@ export class Stage {
     this.aim(e); const f = this.floors[n]; const p = this.ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -(f.root.position.y + high)), new THREE.Vector3());
     if (!p) return null; const k = (v) => Math.round(Math.min(1000, Math.max(0, v))); return { x: k((p.x / f.w + 0.5) * 1000), y: k((p.z / f.d + 0.5) * 1000) };
   }
-  /** On the wall when there is one within reach: { x, y, turn }. */
-  snap(n, p, reach = 0.6) {
+  /** On the wall when there is one within reach: { x, y, turn }. `deep`: half the depth of a thing that
+   *  stands with its back to it. */
+  snap(n, p, deep = 0, reach = 0.6 + deep) {
     const f = this.floors[n]; const w = nearest(f.walls, ...this.at(f, p)); if (!w || w.off > reach) return p;
     // Kept a little off the wall, so that it stays on its side.
-    const off = THICK / 2 + 0.02; return { x: Math.round(((w.x + w.nx * off) / f.w + 0.5) * 1000), y: Math.round(((w.z + w.nz * off) / f.d + 0.5) * 1000), turn: (Math.round(w.turn) + 360) % 360 };
+    const off = THICK / 2 + 0.02 + deep; return { x: Math.round(((w.x + w.nx * off) / f.w + 0.5) * 1000), y: Math.round(((w.z + w.nz * off) / f.d + 0.5) * 1000), turn: (Math.round(w.turn) + 360) % 360 };
   }
   /** Moves one thing while it is dragged. */
   move(n, i, s) {
     const f = this.floors[n]; const old = f.things[i]; const known = old?.userData.leaf?.rotation.y; if (old) { f.root.remove(old); old.traverse(waste); }
-    f.spots[i] = s; f.things[i] = this.thing(f, s, n, i); if (known !== undefined) f.things[i].userData.leaf.rotation.y = known; if (s.kind === 'door') this.wall(f); this.draw();
+    f.spots[i] = s; f.things[i] = this.thing(f, s, n, i); if (known !== undefined) f.things[i].userData.leaf.rotation.y = known; if (s.kind === 'door' || ITEMS[s.model]?.into) this.wall(f); this.draw();
   }
 
+  /** Small pictures of things: [[key, object]] → Map of key to an address. Nothing of it is seen. */
+  pictures(list, w = 120, h = 88) {
+    const out = new Map(); const scene = new THREE.Scene(); scene.environment = this.scene.environment; scene.environmentIntensity = 0.55; const sun = new THREE.DirectionalLight('#fff4e2', 2); sun.position.set(2, 4, 3); scene.add(sun);
+    const eye = new THREE.PerspectiveCamera(26, w / h, 0.01, 100); const ratio = this.view.getPixelRatio(); this.view.setPixelRatio(1); this.view.setSize(w, h, false);
+    for (const [key, o] of list) {
+      scene.add(o); const box = new THREE.Box3().setFromObject(o); const c = box.getCenter(new THREE.Vector3()); const r = box.getSize(new THREE.Vector3()).length() / 2;
+      eye.position.copy(c).add(new THREE.Vector3(0.62, 0.5, 1).setLength((r / Math.sin(rad(13))) * 0.86)); eye.lookAt(c); this.view.render(scene, eye); out.set(key, this.canvas.toDataURL('image/png')); scene.remove(o); o.traverse(waste);
+    }
+    this.view.setPixelRatio(ratio); this.fit(); if (this.canvas.isConnected && this.floors.length) this.view.render(this.scene, this.eye); return out;
+  }
   go(to, look, smooth = true) {
     const t = new THREE.Vector3(...to); const l = new THREE.Vector3(...look);
     if (smooth && !matchMedia('(prefers-reduced-motion: reduce)').matches) { this.flight = { k: 0, from: this.eye.position.clone(), to: t, at: this.turn.target.clone(), look: l }; } else { this.flight = null; this.eye.position.copy(t); this.turn.target.copy(l); this.turn.update(); }

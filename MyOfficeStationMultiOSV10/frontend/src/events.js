@@ -36,6 +36,11 @@ async function load() {
     $('#rows', host).innerHTML = !rows.length ? empty('events', L('조건에 맞는 기록이 없습니다.', 'Nothing matches.')) : table(eventColumns(), rows);
   } catch (e) { if (n === asked && host.isConnected) $('#rows', host).innerHTML = empty('info', problem(e)); }
 }
+/** For the menu of the right button. */
+export function context(at) {
+  const e = rows.find((x) => String(x.id) === at.closest('[data-row]')?.dataset.row); if (!e) return []; const day = e.at.slice(0, 10);
+  return [{ icon: 'eye', label: L('자세히 보기', 'Look at it'), run: () => showEvent(e, app.go) }, null, ...(e.pin ? [{ icon: 'person', label: L('이 사람의 기록', 'Events of this person'), run: () => app.go('events', e.name ? { person: e.name } : { text: e.pin }) }] : []), ...(e.door ? [{ icon: 'door', label: L('이 문의 기록', 'Events at this door'), run: () => app.go('events', { door: e.door }) }] : []), { icon: 'calendar', label: L('이날의 기록', 'Events of this day'), run: () => app.go('events', { from: day, to: day }) }, { icon: 'filter', label: L(`결과가 ‘${className(e.class)}’인 것만`, `Only “${className(e.class)}”`), run: () => app.go('events', { ...f, class: e.class }) }];
+}
 async function act(e) {
   const b = e.target.closest('.btn')?.dataset.act;
   if (b === 'clear') app.go('events');

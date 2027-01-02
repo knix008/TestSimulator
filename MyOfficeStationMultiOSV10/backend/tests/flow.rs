@@ -218,6 +218,10 @@ fn the_same_on_every_engine() {
         until("the people at the terminal", || s.get("devices")[0]["waiting"] == 0);
         let sn = s.get("devices")[0]["sn"].clone();
         assert_eq!(s.post("tap", json!({ "sn": sn, "pin": "1001", "door": 1 }))["event"], 0);
+        let door = s.get("doors")[0]["id"].clone();
+        assert_eq!(s.post("doors/hold", json!({ "on": true, "doors": [door], "minutes": 5 }))["doors"], 1);
+        assert_eq!(s.get("doors")[0]["mode"], "force");
+        s.post("doors/hold", json!({ "on": false, "doors": [] }));
         for p in ["live", "me", "people", "schedules", "groups", "doors", "cameras", "operators", "audit", "settings", "database", "genetec"] { s.get(p); }
         s.get(&format!("devices/{}/commands", sn.as_str().unwrap()));
         assert!(s.get("people").as_array().unwrap().iter().all(|p| p["hasPassword"] == 0));

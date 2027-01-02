@@ -1,5 +1,5 @@
 //! Floor plans: a picture, walls, and where the doors, terminals, cameras and zones are. The page
-//! makes a building of them.
+//! makes a building of them. An "item" is furniture, a window or a door that nobody watches.
 use crate::db::{self, Db};
 use crate::zones::t;
 use crate::{fail, params, push, Fail, Station};
@@ -25,16 +25,17 @@ impl Station {
     }
     pub(crate) fn plan_picture(&self, c: &Db, id: i64) -> Result<Value, Fail> { Ok(json!(db::blob(c, "SELECT picture FROM plans WHERE id = ?1", [id])?.map(|b| STANDARD.encode(b)))) }
     /// { name, level, width, walls, spots: [{ kind, id, x, y, z, turn, model }], picture }: places in
-    /// thousandths, `z` in centimetres, `turn` in degrees, `width` in metres. No picture leaves the one
+    /// thousandths, `z` in centimetres, `turn` in degrees, `size` in percent, `width` in metres. No picture leaves the one
     /// there is, an empty one takes it away; `level`, `width` and `walls` stay as they are without a new value.
     pub(crate) fn plan_save(&self, id: i64, b: &Value, who: &str) -> Result<Value, Fail> {
         let name: String = push::safe(t(b, "name")).chars().take(80).collect();
         if name.is_empty() { return fail(400, "name-missing") }
-        let spots: Vec<Value> = b["spots"].as_array().into_iter().flatten().filter(|s| ["door", "camera", "zone", "device"].contains(&t(s, "kind"))).take(500)
+        let spots: Vec<Value> = b["spots"].as_array().into_iter().flatten().filter(|s| ["door", "camera", "zone", "device", "item"].contains(&t(s, "kind"))).take(1000)
             .map(|s| {
                 let mut v = json!({ "kind": t(s, "kind"), "id": s["id"].as_i64().unwrap_or(0), "x": s["x"].as_i64().unwrap_or(500).clamp(0, 1000), "y": s["y"].as_i64().unwrap_or(500).clamp(0, 1000) });
                 if let Some(n) = s["z"].as_i64() { v["z"] = json!(n.clamp(0, 600)) }
                 if let Some(n) = s["turn"].as_i64() { v["turn"] = json!(n.rem_euclid(360)) }
+                if let Some(n) = s["size"].as_i64() { v["size"] = json!(n.clamp(30, 400)) }
                 if let Some(m) = s["model"].as_str().filter(|m| !m.is_empty() && m.len() <= 20 && m.bytes().all(|b| b.is_ascii_lowercase())) { v["model"] = json!(m) }
                 // A terminal is known by its serial number; at which of its doors this reader is.
                 if v["kind"] == "device" { v["sn"] = json!(push::safe(t(s, "sn")).chars().take(60).collect::<String>()); v["door"] = json!(s["door"].as_i64().unwrap_or(0).clamp(0, 99)) }
@@ -51,7 +52,7 @@ impl Station {
             l["spots"] = json!(spots);
             if let Some(w) = &walls { l["walls"] = json!(w) } else if b["walls"].is_null() && b.get("walls").is_some() { l["walls"] = Value::Null }
             if let Some(n) = b["level"].as_i64() { l["level"] = json!(n.clamp(-20, 200)) }
-            if let Some(n) = b["width"].as_i64() { l["width"] = json!(n.clamp(3, 500)) }
+            if let Some(n) = b["width"].as_f64() { let n = (n.clamp(3.0, 500.0) * 100.0).round() / 100.0; l["width"] = if n.fract() == 0.0 { json!(n as i64) } else { json!(n) } }
             let id = if id == 0 {
                 let id = c.next("plans")?;
                 c.execute("INSERT INTO plans (id, name, spots) VALUES (?1, ?2, ?3)", params![id, &name, l.to_string()])?;

@@ -12,13 +12,20 @@ export const pick = (act, glyph, label) => `<button type="button" class="btn pic
 
 let menu = null;
 export function closeMenu() { menu?.remove(); menu = null; }
-/** items: { icon, flag, label, key, checked, disabled, run } or null for a line. */
+/** items: { icon, flag, label, key, checked, disabled, run } or null for a line. With the class "strip"
+ *  only the pictures stand side by side, and below them what the chosen one does. */
 export function showMenu(items, at, cls = '') {
   closeMenu();
   const box = document.createElement('div');
-  box.className = `menu ${cls}`;
+  box.className = `menu ${cls}`; const strip = cls.includes('strip');
   box.setAttribute('role', 'menu');
-  box.innerHTML = items.map((m, i) => (m ? `<button type="button" role="menuitem" data-i="${i}" class="${m.checked ? 'on' : ''}" ${m.disabled ? 'disabled' : ''}>${m.flag ?? (m.swatch ? `<i class="swatch" style="background:linear-gradient(135deg,${m.swatch[1]} 50%,${m.swatch[2]} 50%)"></i>` : icon(m.icon))}<span>${esc(m.label)}</span><kbd>${esc(m.key ?? '')}</kbd></button>` : '<hr>')).join('');
+  box.innerHTML = items.map((m, i) => (m ? `<button type="button" role="menuitem" data-i="${i}" ${strip ? `aria-label="${esc(m.label)}"` : ''} class="${m.checked ? 'on' : ''}" ${m.disabled ? 'disabled' : ''}>${m.flag ?? (m.swatch ? `<i class="swatch" style="background:linear-gradient(135deg,${m.swatch[1]} 50%,${m.swatch[2]} 50%)"></i>` : icon(m.icon))}${strip ? '' : `<span>${esc(m.label)}</span><kbd>${esc(m.key ?? '')}</kbd>`}</button>` : '<hr>')).join('') + (strip ? '<p aria-hidden="true"></p>' : '');
+  if (strip) {
+    // Few of them stand in one row; else as wide as the longest group, eight at most. Its words do not change the width.
+    const all = items.filter(Boolean).length; if (all <= 10) { box.classList.add('row'); box.style.width = `${Math.max(190, all * 36 + (items.length - all) * 9 + 14)}px`; }
+    let n = 0; let most = 3; for (const m of items) { n = m ? n + 1 : 0; most = Math.max(most, n); } box.style.setProperty('--across', Math.min(8, Math.max(most, 5)));
+    const name = (e) => { const b = e.target.closest('[data-i]'); if (b) $('p', box).textContent = items[b.dataset.i].label; }; box.onpointerover = name; box.addEventListener('focusin', name);
+  }
   document.body.append(box);
   menu = box;
   const r = at instanceof Element ? at.getBoundingClientRect() : { left: at.x, bottom: at.y, top: at.y };
@@ -27,8 +34,8 @@ export function showMenu(items, at, cls = '') {
   box.onclick = (e) => { const b = e.target.closest('[data-i]'); if (b) { closeMenu(); items[b.dataset.i].run?.(); } };
   box.onkeydown = (e) => {
     const all = [...box.querySelectorAll('button:enabled')];
-    const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
-    if (step) { e.preventDefault(); all[(all.indexOf(document.activeElement) + step + all.length) % all.length].focus(); }
+    const step = { ArrowDown: 1, ArrowUp: -1, ...(strip ? { ArrowRight: 1, ArrowLeft: -1, ArrowDown: 8, ArrowUp: -8 } : {}) }[e.key];
+    if (step) { e.preventDefault(); const i = all.indexOf(document.activeElement); all[Math.abs(step) > 1 ? Math.min(all.length - 1, Math.max(0, i + step)) : (i + step + all.length) % all.length].focus(); }
     if (e.key === 'Escape') { e.stopPropagation(); closeMenu(); }
   };
   $('button:enabled', box)?.focus();

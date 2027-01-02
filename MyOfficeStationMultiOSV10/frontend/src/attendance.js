@@ -24,6 +24,11 @@ export async function draw(h, a) {
   if (tab !== 'rules') rowsDo($('#rows', host), (id) => { if (tab === 'days') { const r = data.days[id]; app.go('events', { text: r.pin, from: r.day, to: r.day }); } else app.go('attendance', { ...f, person: data.people[id].name }); });
   await load();
 }
+/** For the menu of the right button. */
+export function context(at) {
+  const i = at.closest('#rows [data-row]')?.dataset.row; if (i === undefined) return []; const r = (tab === 'days' ? data.days : data.people)[i]; if (!r) return [];
+  return [...(tab === 'days' ? [{ icon: 'events', label: L('이날의 출입 기록', 'Events of this day'), run: () => app.go('events', { text: r.pin, from: r.day, to: r.day }) }] : []), ...(tab === 'days' ? [{ icon: 'person', label: L('이 사람만 보기', 'Only this person'), run: () => app.go('attendance', { ...f, person: r.name }) }, { icon: 'report', label: L('이 사람의 집계', 'Sums of this person'), run: () => app.go('attendance', { ...f, person: r.name, tab: 'sums' }) }] : [{ icon: 'calendar', label: L('날마다 보기', 'Day by day'), run: () => app.go('attendance', { ...f, person: r.name }) }])];
+}
 const dayColumns = () => [{ label: L('날짜', 'Day'), cell: (r) => esc(r.day) }, { label: L('이름', 'Name'), cell: (r) => `<b>${esc(r.name)}</b>` }, { label: L('부서', 'Department'), cell: (r) => esc(r.department || '–') }, { label: L('상태', 'State'), cell: (r) => badge(...STATE()[r.state]) },
   { label: L('출근', 'In'), cls: 'n', cell: (r) => esc(r.first ?? '–') }, { label: L('퇴근', 'Out'), cls: 'n', cell: (r) => esc(r.last ?? '–') }, { label: L('근무', 'Worked'), cls: 'n', cell: (r) => hm(r.worked) }, { label: L('지각', 'Late'), cls: 'n', cell: (r) => hm(r.late) }, { label: L('조퇴', 'Early'), cls: 'n', cell: (r) => hm(r.early) }, { label: L('연장', 'Overtime'), cls: 'n', cell: (r) => hm(r.overtime) }, { label: L('야간', 'Night'), cls: 'n', cell: (r) => hm(r.night) }, { label: L('휴일', 'Holiday'), cls: 'n', cell: (r) => hm(r.holiday) },
   { label: L('비고', 'Note'), cell: (r) => esc([r.leave && LEAVES()[r.leave], r.holidayName, r.hand && L('보정함', 'corrected')].filter(Boolean).join(', ') || '–') }];

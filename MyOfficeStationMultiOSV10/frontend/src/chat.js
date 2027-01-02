@@ -59,6 +59,11 @@ async function ask(q) {
   busy = false;
   if (host.isConnected) fill();
 }
+/** For the menu of the right button. */
+export function context(at) {
+  const q = at.closest('.question'); const again = q ? [{ icon: 'search', label: L('다시 묻기', 'Ask again'), run: () => ask(q.textContent) }] : [];
+  return [...again, { icon: 'plus', label: L('새 대화', 'New conversation'), disabled: !talk.length, run: () => $('[data-act=chat-new]', host).click() }, { icon: 'close', label: L('닫기', 'Close'), run: () => $('[data-act=chat]', host).click() }];
+}
 function act(e) {
   const x = e.target.closest('[data-ask]'); if (x) { ask(x.dataset.ask); return; }
   if (e.target.closest('[data-act=chat-new]')) { talk = []; before = null; fill(); $('textarea', host).focus(); return; }

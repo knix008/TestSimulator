@@ -12,12 +12,12 @@ MyOfficeStation manages who may open which door, and when. It connects face, car
 - **People:** card, PIN and face photo (only with recorded consent), validity dates, departments in as many as 12 levels. Thousands are added, updated and exported at once as CSV or JSON, with a report before anything changes. Faces are registered at the server or at the terminal and travel both ways in one go.
 - **Access:** groups say which doors, schedules say when, with up to three spans for each day of the week.
 - **Card readers:** `myofficestation-controller` makes doors of readers that speak OSDP, encrypted by its secure channel; Wiegand formats of 26, 34 and 37 bits are understood. Virtual readers let you try it.
-- **Terminals:** they connect to the server by the HTTP Push protocol that many face terminals speak. A new terminal has to be approved first. A virtual terminal speaks the same protocol, so everything can be tried without hardware.
+- **Terminals:** they connect to the server by the HTTP Push protocol that many face terminals speak. A new terminal has to be approved first; the people registered at the server, wherever that was, are then sent to it. A virtual terminal speaks the same protocol, so everything can be tried without hardware.
 - **Finding devices:** cameras and terminals in the network are found and listed; ONVIF cameras are connected from there.
 - **Cameras:** connected by ONVIF. A door with a camera keeps a picture of each event.
 - **The camera program** has a window of its own and works in one of two modes. As an **IP camera** it turns this computer's webcam into an ONVIF camera. As a **face terminal** it registers faces, recognises them and decides who may enter, by itself or connected to the server like any other terminal.
-- **Doors with rules:** open or locked by schedule, open only after the first person came, two ways of showing who one is, two people together; every door locked with one button.
-- **Floor plans in 3D:** each floor, or all of them, to turn and move; doors, terminals and cameras look much like the real ones, show their state, and are placed, connected, opened and deleted from there.
+- **Doors with rules:** open or locked by schedule, open only after the first person came, two ways of showing who one is, two people together; every door locked with one button. Doors can be kept open by hand, for a time, until it is ended, or from a time set beforehand.
+- **Floor plans in 3D:** each floor, or all of them, to turn and move; doors, terminals and cameras look much like the real ones, show their state, and are placed, connected, opened and deleted from there. Furniture, windows, gates and devices not bought yet are dragged in from a panel. A drawing of the floor becomes a building: walls, doors and windows are found in it.
 - **Guards:** areas watched while nobody should be there; an intrusion raises an alarm, and people with the key end the guard at the door.
 - **QR passes** for people and visitors, on the screen or by mail; a visitor's pass checks them in without a desk. Lost cards are blocked and reported when shown.
 - **Automatic rules:** when something happens, send a mail, call another system, lock or open doors, begin a guard, raise the fire alarm.
@@ -33,6 +33,7 @@ MyOfficeStation manages who may open which door, and when. It connects face, car
 - **Encryption:** HTTPS for terminals, the API and the web program, with a certificate made here or your own.
 - **Accounts:** administrators and users, with rights chosen view by view if wanted. One of the administrators is the master, who alone manages the others.
 - **Logs:** a separate audit log of what administrators did, and the logs of the face terminals, both searched and exported; all logs also go to files at an interval and size you choose.
+- **The right button** opens a menu on every item and panel, with what can be done there.
 - **Looks:** 20 light and 20 dark themes and one of your own, Korean and English.
 
 ## Start
@@ -69,6 +70,7 @@ Needed: Rust 1.96 or later; for the desktop program the [system libraries of Tau
 - **The first password is known to everybody.** `admin` / `admin` opens a new station and a new camera program. Change both before other computers can reach them.
 - **No real terminal has been connected yet.** Parts of the Push protocol are known only second hand: the order of the parts of the token, the time zone and time values, the door command, event numbers and the face photo command. They are marked `TO CONFIRM` in [words.rs](terminal/src/words.rs). Check them with a real device and its maker's document. 
 - **OSDP was tried with virtual readers only**, written from the published standard. A reader on a serial line needs a converter to TCP. Wiegand readers need a controller that sends on the bits.
+- **Walls are found in straight, clean drawings.** It was tried with drawings made for the tests, not with plans from architects. Slanted and round walls have to be drawn by hand.
 - **The search of the network** was tried with stand-ins, not among many real devices.
 - **Terminals talk without encryption unless you turn it on** under Settings › Encryption and at each terminal. Whether a given terminal accepts a certificate made here has to be tried.
 - **The standby follows a moment later.** When the first database is lost, the last changes may be missing.

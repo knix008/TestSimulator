@@ -117,6 +117,8 @@ impl Station {
             if !master && id != me["id"].as_i64().unwrap_or(0) && (role == "admin" || was.is_some_and(|o| o["role"] == "admin")) { fail(403, "master-only") } else { Ok(()) }
         };
         let done = |r: Result<(), Fail>| { r?; self.changed(); Ok(Value::Null) };
+        // Sending people to a terminal lets them in there: that takes the right to change access.
+        if p[0] == "devices" && !t(b, "people").is_empty() && custom && me["rights"]["access"].as_i64().unwrap_or(0) < 2 { return fail(403, "not-allowed") }
         match (method, p.as_slice()) {
             ("GET", ["me"]) => { let d = self.default_password(me["id"].as_i64())?; me["defaultPassword"] = json!(d); me["master"] = json!(master); Ok(me) }
             ("PUT", ["me"]) => self.own_account(&me, b, token),
@@ -207,6 +209,8 @@ impl Station {
                 }))
             }
             ("POST", ["doors", _, what @ ("open" | "quiet")]) => { let id = id(1)?; done(self.work(|c| self.door_command(c, id, *what == "open", &who))) }
+            // Kept open by hand, now or for a time that is set. Without doors: all of them.
+            ("POST", ["doors", "hold"]) => { let r = self.work(|c| self.hold_doors(c, b, &who))?; self.changed(); Ok(r) }
             // Without doors: all of them.
             ("POST", ["lockdown"]) => done(self.work(|c| self.lock_doors(c, &ids(&b["doors"]), b["on"] == true, &who))),
 
@@ -221,9 +225,16 @@ impl Station {
             ("POST", ["devices", sn, "approve"]) => done(self.work(|c| {
                 if c.execute("UPDATE devices SET approved = 1, ip = CASE WHEN new_ip <> '' THEN new_ip ELSE ip END, new_ip = '' WHERE sn = ?1", [*sn])? == 0 { return fail(404, "missing") }
                 self.make_doors(c, sn)?;
+                self.give_people(c, sn, b, &who)?;
                 self.sync_device(c, sn)?;
                 self.note(c, &who, "device-approved", sn)
             })),
+            // Who is registered here goes to a terminal that did not have them.
+            ("POST", ["devices", sn, "people"]) => {
+                let n = self.work(|c| { self.give_people(c, sn, b, &who)?; self.sync_device(c, sn)?; Ok(db::number(c, "SELECT count(*) FROM device_people WHERE sn = ?1", [*sn])?) })?;
+                self.changed();
+                Ok(json!({ "people": n }))
+            }
             ("POST", ["devices", sn, "sync"]) => done(self.work(|c| { self.sync_device(c, sn)?; self.note(c, &who, "device-synced", sn) })),
             // Everybody whose face is registered there comes here: only our own terminals can.
             ("POST", ["devices", sn, "collect"]) => done(self.work(|c| {
@@ -519,7 +530,7 @@ impl Station {
     }
 
     pub(crate) fn doors(&self, c: &Db) -> Result<Vec<Value>, Fail> {
-        let mut all = db::rows(c, "SELECT o.id, o.sn, o.number, o.name, o.seconds, o.sensor, o.alarm, o.camera, o.held, o.locked, COALESCE(o.mode, '') AS mode, o.terms, d.seen, d.simulated, d.name AS device FROM doors o JOIN devices d ON d.sn = o.sn WHERE d.approved = 1 ORDER BY o.id", ())?;
+        let mut all = db::rows(c, "SELECT o.id, o.sn, o.number, o.name, o.seconds, o.sensor, o.alarm, o.camera, o.held, o.locked, COALESCE(o.mode, '') AS mode, COALESCE(o.forced, '') AS forced, o.terms, d.seen, d.simulated, d.name AS device FROM doors o JOIN devices d ON d.sn = o.sn WHERE d.approved = 1 ORDER BY o.id", ())?;
         for d in &mut all { d["online"] = json!(now() - d["seen"].as_i64().unwrap_or(0) < crate::OFFLINE_AFTER); d["rule"] = serde_json::from_str(t(d, "terms")).unwrap_or_default() }
         Ok(all)
     }

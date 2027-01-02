@@ -4,7 +4,7 @@ import { L, lang, setLanguage, problem, roleName, eventName } from './i18n.js';
 import { icon } from './icons.js';
 import { switchFlag } from './flags.js';
 import { applyTheme, resolveTheme, randomThemeId } from './themes.js';
-import { $, button, closeMenu, confirm, dialog, esc, pick, say, showMenu } from './ui.js';
+import { $, button, closeMenu, dialog, esc, pick, say, showMenu } from './ui.js';
 import { S, api, desktop, follow, forget, get, may, onSignedOut, post, remember, signedIn } from './api.js';
 import { chooseServer, start as startDesktop, windowButtons, windowDo } from './desktop.js';
 import * as monitor from './monitor.js';
@@ -23,6 +23,8 @@ import * as help from './help.js';
 import * as chat from './chat.js';
 import * as bulk from './bulk.js';
 import * as looks from './look.js';
+import * as context from './context.js';
+import { holdWindow, lockAll, release } from './doors.js';
 
 const VIEWS = { monitor, plans, people, visitors, access, zones, devices, cameras, events, attendance, rules, settings, help };
 /** The views of who is signed in; an account with rights of its own sees what it was given. */
@@ -74,9 +76,9 @@ function status() {
   const d = S.live.database; const on = S.live.devices.filter((x) => x.approved && x.online).length; const all = S.live.devices.filter((x) => x.approved).length;
   const base = d.standby ? { ready: L('이중화 정상', 'standby ready'), lost: L('예비 연결 끊김', 'standby lost') }[d.state] ?? L('이중화 준비 중', 'standby catching up') : L('단독', 'single');
   const fire = S.live.fires.find((z) => z.state === 'fire') ?? S.live.fires[0];
-  const shut = S.live.doors.filter((x) => x.mode === 'lock').length; const guard = S.live.guards.find((z) => z.state === 'alarm') ?? S.live.guards.find((z) => z.state);
+  const shut = S.live.doors.filter((x) => x.mode === 'lock').length; const held = S.live.doors.filter((x) => x.mode === 'force').length; const guard = S.live.guards.find((z) => z.state === 'alarm') ?? S.live.guards.find((z) => z.state);
   const mark = (to, glyph, cls, text) => `<button type="button" class="${cls}" data-act="${to}">${icon(glyph)}${text}</button>`;
-  at.innerHTML = `${guard ? mark('zones', 'guard', guard.state === 'alarm' ? 'blaze' : '', `${guard.state === 'alarm' ? L('침입', 'Intrusion') : L('경비 중', 'Guarded')}: ${esc(guard.name)}`) : ''}${shut ? mark('monitor', 'lock', '', L(`잠긴 문 ${shut}`, `${shut} locked`)) : ''}${fire ? `<button type="button" class="${fire.state === 'fire' ? 'blaze' : ''}" data-act="zones">${icon('fire')}${fire.state === 'fire' ? L('화재 경보', 'Fire alarm') : L('대피 훈련', 'Drill')}: ${esc(fire.name)}</button>` : ''}<span class="${S.online ? 'good' : 'bad'}">${icon('link')}${S.online ? L('서버 연결됨', 'Connected') : L('서버에 연결할 수 없음', 'Server not reachable')}</span><span>${icon('terminal')}${L('단말기', 'Terminals')} ${on}/${all}</span><span title="${esc(d.note || d.active)}">${icon('database')}${esc(d.active.split(':')[0])} · ${base}</span><i class="grow"></i><span>${icon('person')}${esc(S.me?.name)} · ${roleName(S.me?.role)}</span>`;
+  at.innerHTML = `${guard ? mark('zones', 'guard', guard.state === 'alarm' ? 'blaze' : '', `${guard.state === 'alarm' ? L('침입', 'Intrusion') : L('경비 중', 'Guarded')}: ${esc(guard.name)}`) : ''}${shut ? mark('monitor', 'lock', '', L(`잠긴 문 ${shut}`, `${shut} locked`)) : ''}${held ? mark('monitor', 'hold', '', L(`강제 개방 ${held}`, `${held} kept open`)) : ''}${fire ? `<button type="button" class="${fire.state === 'fire' ? 'blaze' : ''}" data-act="zones">${icon('fire')}${fire.state === 'fire' ? L('화재 경보', 'Fire alarm') : L('대피 훈련', 'Drill')}: ${esc(fire.name)}</button>` : ''}<span class="${S.online ? 'good' : 'bad'}">${icon('link')}${S.online ? L('서버 연결됨', 'Connected') : L('서버에 연결할 수 없음', 'Server not reachable')}</span><span>${icon('terminal')}${L('단말기', 'Terminals')} ${on}/${all}</span><span title="${esc(d.note || d.active)}">${icon('database')}${esc(d.active.split(':')[0])} · ${base}</span><i class="grow"></i><span>${icon('person')}${esc(S.me?.name)} · ${roleName(S.me?.role)}</span>`;
 }
 function heard(fresh) {
   if (!$('#view')) return;
@@ -105,7 +107,7 @@ const title = () => {
 /** What is needed from every view. The tools of the view itself stand in the line below, its `.head`. */
 const bar = () => { const [doors, zone, folks, admin] = [may('operator', 'doors'), may('operator', 'zones'), may('operator', 'people'), may('admin')]; return `<div id="bar" role="toolbar" aria-label="${L('도구 모음', 'Toolbar')}"><span class="group">${button('bar-back', 'back', L('뒤로', 'Back'), { text: false })}${button('bar-next', 'next', L('앞으로', 'Forward'), { text: false })}${button('again', 'sync', L('새로 고침', 'Refresh'), { text: false })}</span>
     ${MAKE().length ? `<i class="line"></i><span class="group">${pick('bar-new', 'plus', L('새로 만들기', 'New'))}</span>` : ''}
-    ${doors || zone ? `<i class="line"></i><span class="group">${doors ? pick('bar-door', 'dooropen', L('문 열기', 'Open a door')) + button('bar-tap', 'tap', L('출입 해 보기', 'Try to enter')) : ''}</span><i class="line"></i><span class="group">${pick('bar-lock', 'lock', L('잠금과 경비', 'Locks and guards'))}${zone ? pick('bar-fire', 'fire', L('화재 경보', 'Fire alarm')) : ''}</span>` : ''}
+    ${doors || zone ? `<i class="line"></i><span class="group">${doors ? pick('bar-door', 'dooropen', L('문 열기', 'Open a door')) + pick('bar-hold', 'hold', L('강제 개방과 문 일정', 'Keep doors open, schedules')) + button('bar-tap', 'tap', L('출입 해 보기', 'Try to enter')) : ''}</span><i class="line"></i><span class="group">${pick('bar-lock', 'lock', L('잠금과 경비', 'Locks and guards'))}${zone ? pick('bar-fire', 'fire', L('화재 경보', 'Fire alarm')) : ''}</span>` : ''}
     ${folks || admin ? `<i class="line"></i>` : ''}${folks ? `<span class="group">${button('bar-import', 'import', L('사용자 대량 등록·업데이트', 'Import or update many people'))}${button('bar-export', 'export', L('사용자 내보내기', 'Export people'))}${button('bar-faces', 'face', L('얼굴 사진 여러 장 등록', 'Register many faces'))}${button('bar-send', 'send', L('사용자를 단말기로 보내기', 'Send people to terminals'))}</span>` : ''}
     ${admin ? `${folks ? '<i class="line"></i>' : ''}<span class="group">${button('bar-search', 'search', L('네트워크에서 장치 찾기', 'Find devices in the network'))}${button('bar-audit', 'list', L('감사 로그', 'Audit log'))}${button('bar-files', 'logfile', L('로그 파일 설정', 'Log files'))}</span>` : ''}
     <i class="grow"></i><span class="group">${button('chat', 'ai', L('AI에게 묻기', 'Ask AI'), { on: look.chat })}</span><i class="line"></i><span class="group">${LOOKS()}${button('me', 'person', S.me.name, { cls: 'bare' })}</span></div>`; };
@@ -165,11 +167,6 @@ function MAKE() {
     [...one('zones', L('구역', 'Zone'), 'zones', 'new', 'admin'), ...one('plan', L('도면', 'Floor plan'), 'plans', 'new', 'admin'), ...one('rule', L('자동 동작', 'Automatic rule'), 'rules', 'new', 'admin'), ...one('terminal', L('가상 단말기', 'Virtual terminal'), 'devices', 'virtual', 'admin'), ...one('camera', L('카메라', 'Camera'), 'cameras', 'new', 'admin')]].filter((p) => p.length);
   return parts.flatMap((p, i) => (i ? [null, ...p] : p));
 }
-/** Locks every door, or lets them go; asked before, as people will stand before them. */
-async function lockAll(on) {
-  if (on && !(await confirm(L('모든 문 잠그기', 'Lock every door'), L('잠금을 풀 때까지 아무도 들어올 수 없습니다. 나가기 버튼과 화재 경보는 그대로 동작합니다. 잠글까요?', 'Nobody can come in until they are unlocked. Exit buttons and fire alarms work as before. Lock them?'), L('잠그기', 'Lock')))) return;
-  try { await post('lockdown', { on }); say(on ? L('모든 문을 잠갔습니다.', 'Every door is locked.') : L('손으로 잠근 문을 모두 풀었습니다.', 'Doors locked by hand are unlocked.')); } catch (e) { say(problem(e), true); }
-}
 const MENUS = {
   'menu-file': () => [mine(), ...(desktop ? [{ icon: 'link', label: L('다른 서버 쓰기', 'Use another server'), run: ACTS.server }] : []), null, out(), ...(desktop ? [{ icon: 'power', label: L('끝내기', 'Quit'), run: () => windowDo('close') }] : [])],
   'menu-view': () => [...mineViews().filter((v) => v !== 'help').map((v) => ({ icon: GLYPHS[v], label: viewName(v), checked: v === app.view, run: () => go(v) })), null, { icon: 'sideleft', label: L('왼쪽 메뉴', 'Menu at the left'), checked: look.nav, run: ACTS['side-nav'] }, { icon: 'sideright', label: L('묻고 찾기', 'Ask and find'), key: 'Ctrl+K', checked: look.chat, run: ACTS.chat }],
@@ -183,6 +180,7 @@ const MENUS = {
     return [...doors, ...(doors.length && guards.length ? [null] : []), ...guards.map((z) => ({ icon: z.state ? 'unlock' : 'guard', label: `${z.name}: ${z.state ? L('경비 해제', 'End the guard') : L('경비 시작', 'Guard it')}`, run: set(z) }))];
   },
   'bar-door': () => S.live.doors.map((d) => ({ icon: 'dooropen', label: d.name, run: async () => { try { await post(`doors/${d.id}/open`); say(L(`‘${d.name}’에 열기 명령을 보냈습니다.`, `Told ${d.name} to open.`)); } catch (e) { say(problem(e), true); } } })),
+  'bar-hold': () => { const held = S.live.doors.filter((d) => d.forced); return [{ icon: 'hold', label: L('강제 개방…', 'Keep doors open…'), run: () => holdWindow() }, ...(held.length ? [{ icon: 'release', label: L('강제 개방 모두 끝내기', 'End keeping doors open'), run: () => release().catch((e) => say(problem(e), true)) }, null, ...held.map((d) => ({ icon: 'release', label: L(`끝내기: ${d.name}`, `End: ${d.name}`), run: () => release([d.id]).catch((e) => say(problem(e), true)) }))] : []), ...(may('viewer', 'access') ? [null, { icon: 'clock', label: L('문 일정 (저절로 열고 잠그기)', 'Doors by the clock'), run: () => go('access', { tab: 'doors' }) }] : [])]; },
   // Pressed in its own view: there it is asked first, and seen what happens.
   'bar-fire': async () => (await get('zones')).filter((z) => z.kind === 'fire').flatMap((z) => (z.state ? [['off', 'check', L('끝내기', 'End')]] : [['fire', 'fire', L('경보 울리기', 'Raise the alarm')], ['drill', 'people', L('대피 훈련', 'Drill')]]).map(([a, g, t]) => ({ icon: g, label: `${z.name}: ${t}`, run: () => reach('zones', `[data-id="${z.id}"] [data-act=${a}]`) }))),
 };
@@ -215,6 +213,14 @@ document.addEventListener('click', (e) => {
   if (b && ACTS[b.dataset.act]) { closeMenu(); ACTS[b.dataset.act](b); }
 });
 addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && S.me) { e.preventDefault(); if ($('#chat').hidden) ACTS.chat(); else $('#chat textarea').focus(); } });
+
+/** The menu of the right button around the views: the way there, the panels, how it looks. */
+function around(at) {
+  const v = at.closest('#nav [data-view]')?.dataset.view; if (at.closest('#chat')) return chat.context(at); if (!S.me) return false;
+  const b = at.closest('#bar .btn, #title .btn'); const own = b && !b.disabled && !b.closest('.window') ? [{ flag: b.querySelector('svg')?.outerHTML ?? icon('next'), label: b.getAttribute('aria-label'), run: () => b.click() }] : v ? [{ icon: GLYPHS[v], label: L(`열기: ${viewName(v)}`, `Open: ${viewName(v)}`), run: () => go(v) }] : [];
+  return [...own, ...(own.length ? [null] : []), { icon: 'sideleft', label: L('왼쪽 메뉴 접기·펴기', 'Fold the menu at the left'), checked: look.nav, run: ACTS['side-nav'] }, { icon: 'sideright', label: L('묻고 찾기 여닫기', 'Ask and find, open or closed'), checked: look.chat, run: ACTS.chat }, { icon: 'globe', label: L('English', '한국어'), run: ACTS.language }, ...(mineViews().includes('settings') && v !== 'settings' ? [{ icon: 'palette', label: L('화면 설정', 'Appearance'), run: ACTS.settings }] : []), { icon: 'info', label: L('프로그램 정보', 'About this program'), run: about }];
+}
+context.start({ view: () => $('#view'), context: (at) => VIEWS[app.view].context?.(at), frame: around, again: () => (app.view === 'plans' && $('.laying') ? null : draw) });
 
 setLook({});
 await startDesktop(app);

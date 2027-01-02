@@ -356,7 +356,7 @@ const LATER: [(i64, &str, &str); 16] = [
 const LATER_INDEXES: [(i64, &str); 1] = [(6, "CREATE INDEX device_logs_sn ON device_logs (sn, n)")];
 /// Empty in the rows that were there before.
 /// Not `rule`: a word of its own in SQL Server.
-const COLUMNS: [(&str, &str, &str); 17] = [("doors", "terms", "{t}"), ("doors", "locked", "{id}"), ("doors", "mode", "{s}"), ("doors", "opened", "{s}"), ("operators", "rights", "{t}"), ("people", "source", "{s}"), ("people", "since", "{s}"), ("events", "note", "{s}"), ("people", "shift", "{id}"), ("people", "visitor", "{id}"), ("cameras", "record", "{s}"), ("doors", "held", "{id}"), ("devices", "config", "{t}"), ("people", "title", "{s}"), ("people", "features", "{b}"), ("people", "face_state", "{s}"), ("devices", "fast", "{id}")];
+const COLUMNS: [(&str, &str, &str); 18] = [("doors", "forced", "{s}"), ("doors", "terms", "{t}"), ("doors", "locked", "{id}"), ("doors", "mode", "{s}"), ("doors", "opened", "{s}"), ("operators", "rights", "{t}"), ("people", "source", "{s}"), ("people", "since", "{s}"), ("events", "note", "{s}"), ("people", "shift", "{id}"), ("people", "visitor", "{id}"), ("cameras", "record", "{s}"), ("doors", "held", "{id}"), ("devices", "config", "{t}"), ("people", "title", "{s}"), ("people", "features", "{b}"), ("people", "face_state", "{s}"), ("devices", "fast", "{id}")];
 const INDEXES: [&str; 4] = ["CREATE INDEX events_at ON events (at)", "CREATE INDEX events_sn ON events (sn, at)", "CREATE INDEX commands_sn ON commands (sn, state)", "CREATE INDEX journal_seq ON journal (seq)"];
 /// Local to each database: never carried over.
 const OWN: [&str; 2] = ["dbstate", "journal"];
@@ -367,7 +367,7 @@ impl Link {
         let u = parse(address, folder).map_err(wrong)?;
         let mut l = Link { kind: u.kind, e: connect(&u)? };
         if l.run("SELECT value FROM dbstate WHERE name = 'schema'", &[]).map(|r| r.0.is_empty()).unwrap_or(true) { l.create()? }
-        if l.n("schema")? < 6 { l.upgrade()? }
+        if l.n("schema")? < 7 { l.upgrade()? }
         Ok(l)
     }
     fn run(&mut self, sql: &str, p: &[Val]) -> R<(Vec<Row>, u64)> {
@@ -395,7 +395,7 @@ impl Link {
         for i in INDEXES { self.e.plain(i)? }
         self.set("schema", "1")
     }
-    /// From an earlier schema to 6: more tables and columns; nothing that is there changes. Cut short, it begins again.
+    /// From an earlier schema to 7: more tables and columns; nothing that is there changes. Cut short, it begins again.
     fn upgrade(&mut self) -> R<()> {
         let was = self.n("schema")?;
         for (since, name, columns) in LATER { if was < since { self.table(name, columns)? } }
@@ -406,7 +406,7 @@ impl Link {
                 self.e.plain(&format!("ALTER TABLE {table} ADD {column} {kind}"))?;
             }
         }
-        self.set("schema", "6")
+        self.set("schema", "7")
     }
     fn begin(&mut self) -> R<()> { self.e.plain(match self.kind { Kind::MsSql => "BEGIN TRANSACTION", Kind::Sqlite => "BEGIN IMMEDIATE", _ => "BEGIN" }) }
     fn end(&mut self, keep: bool) -> R<()> { self.e.plain(match (keep, self.kind) { (true, Kind::MsSql) => "COMMIT TRANSACTION", (false, Kind::MsSql) => "ROLLBACK TRANSACTION", (true, _) => "COMMIT", (false, _) => "ROLLBACK" }) }

@@ -94,7 +94,7 @@ Now connect it to the server.
 
 1. In the camera window tick **Work as a terminal of a MyOfficeStation server**.
 2. In MyOfficeStation open **Terminals**, find the same serial number and approve it. The camera window shows `Connected`.
-3. Under **Access** make a group with the door of the new terminal, and under **People** give that group to the person you registered.
+3. When the person you registered is under **People**, open the gear menu of the terminal, press **Give it people** and choose **Everybody registered now**. The people of the examples go to this terminal, too.
 4. Stand before the camera again: the entry appears on the **Monitor**.
 
 To see whether a photo opens the door, tick **Ask for a turn of the head**. Then the door opens only when the head turns as the screen says.
@@ -133,6 +133,15 @@ Go through the `Laboratory` and at once to the `Server room`: they are interlock
 **Floor plans** shows the same doors and terminals in the building in 3D. Drag to turn it, and use the wheel to come nearer. Click a door to open or lock it.
 
 ![A floor plan](images/en/plans.webp)
+
+1. Drag a sofa from **Things to place** at the left into an empty room. Turn it with R and press **Save**.
+2. If you have a picture of a floor plan, make a floor of it with **Make a new floor of a drawing**.
+
+![Dragging things into place](images/en/layout.webp)
+
+On the **Monitor** press the right button on the card of the `Main door` and choose **Keep it open**. For 10 minutes anybody can pass; then it ends by itself.
+
+![Keeping doors open](images/en/hold.webp)
 
 ## 10. Let it happen by itself
 

@@ -161,3 +161,50 @@ fn everybody_in_one_go_and_back() {
     assert_eq!(person(&s, "7")["face"], 0);
     t.end();
 }
+
+#[test]
+fn a_new_terminal_gets_who_was_registered_at_another() {
+    let s = Site::new();
+    let server = format!("http://127.0.0.1:{}", s.port);
+    let gate = |sn: &str| { let read: Box<dyn Fn(&[u8]) -> Option<Vec<f32>> + Send + Sync> = Box::new(|_| None); Device::new(sn, sn, Some(&server), 1, Keep { read: Some(read), save: Some(Box::new(|_| {})), ..Keep::default() }) };
+    let jpeg = [0xffu8, 0xd8, 0xff, 0xd9];
+    // Two terminals, two people, one number: both are at the server afterwards.
+    let (a, b) = (gate("FACE1"), gate("FACE2"));
+    a.register("5001", "Lee", vec![0.6, 0.8], &jpeg);
+    a.clone().run();
+    until("a waits", || a.link() == Link::Waiting);
+    s.post("devices/FACE1/approve", Value::Null);
+    until("Lee", || person(&s, "5001")["face"] == 1);
+    b.register("5001", "Kim", vec![0.8, 0.6], &jpeg);
+    b.clone().run();
+    until("b waits", || b.link() == Link::Waiting);
+    s.post("devices/FACE2/approve", Value::Null);
+    until("Kim", || person(&s, "5002")["face"] == 1);
+    assert_eq!((person(&s, "5001")["name"].as_str(), person(&s, "5002")["name"].as_str()), (Some("Lee"), Some("Kim")));
+    until("the other number", || b.memory().users.contains_key("5002"));
+    let now = { let m = b.memory(); (m.users.contains_key("5001"), m.faces["5002"].clone(), m.own.contains("5002")) };
+    assert_eq!(now, (false, vec![0.8, 0.6], true));
+    // A third one, new: with everybody, their faces and the right to enter.
+    let c = gate("FACE3");
+    c.clone().run();
+    until("c waits", || c.link() == Link::Waiting);
+    s.post("devices/FACE3/approve", json!({ "people": "all", "name": "Everybody at FACE3" }));
+    until("both", || c.memory().faces.len() == 2);
+    assert_eq!((c.decide("5001", 1), c.decide("5002", 1), c.memory().faces["5001"].clone()), (0, 0, vec![0.6, 0.8]));
+    // One without anybody, and later the people of a group; asking twice changes nothing.
+    let d = gate("FACE4");
+    d.clone().run();
+    until("d waits", || d.link() == Link::Waiting);
+    s.post("devices/FACE4/approve", Value::Null);
+    let g = s.post("groups", json!({ "name": "G", "doors": [] }))["id"].clone();
+    s.call("PUT", &format!("people/{}", person(&s, "5001")["id"]), json!({ "pin": "5001", "name": "Lee", "groups": [g], "consent": true })).unwrap();
+    for _ in 0..2 { assert_eq!(s.post("devices/FACE4/people", json!({ "people": "groups", "groups": [g] }))["people"], 1); }
+    until("Lee there", || d.decide("5001", 1) == 0);
+    assert_eq!((d.decide("5002", 1), s.call("POST", "devices/FACE4/people", json!({ "people": "groups", "groups": [999] })).is_err()), (27, true));
+    // Who may not change access cannot do it this way either.
+    s.post("operators", json!({ "name": "Tech", "password": "tech-password-1", "role": "custom", "rights": { "devices": 2 } }));
+    let t = sign_in(&s, "Tech", "tech-password-1");
+    let r = s.s.api("POST", "devices/FACE4/people", &HashMap::new(), &json!({ "people": "groups", "groups": [g] }), &t);
+    assert!(matches!(r, Err(Fail(403, _))));
+    for x in [a, b, c, d] { x.end() }
+}

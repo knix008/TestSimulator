@@ -5,13 +5,24 @@ import { $, button, confirm, dialog, esc, say } from './ui.js';
 import { S, del, desktop, get, invoke, may, post, put } from './api.js';
 import { empty, head, rowsDo } from './kit.js';
 import { look, watch } from './monitor.js';
-import { list, play } from './recordings.js';
+import { discard, list, play, store } from './recordings.js';
 import { search } from './search.js';
 
 let host; let app; let all = []; let films = []; let f = {};
 /** Of the camera program on this computer. */
 const local = (c) => c.address.includes('//127.0.0.1:8719/');
 const HOW = () => [['', L('녹화 안 함', 'No recording')], ['event', L('기록이 있을 때', 'Around events')], ['always', L('항상 녹화', 'All the time')]];
+/** The size of the cameras in percent: small steps below 100, larger ones above, 100 in the middle. */
+const LEAST = 50; const MOST = 300;
+const sized = () => Math.min(MOST, Math.max(LEAST, Number(app.look.cameraSize) || 100));
+const toPlace = (n) => (n <= 100 ? n - 100 : (n - 100) / 4); const ofPlace = (v) => (v <= 0 ? 100 + v : 100 + v * 4);
+const zoom = () => `<i class="line"></i><span class="zoom" role="group" aria-label="${L('카메라 크기', 'Size of the cameras')}">${button('smaller', 'less', L('카메라 작게', 'Smaller'), { text: false })}<span class="scale"><button type="button" data-act="usual" title="${L('누르면 100%로', 'Press for 100%')}"></button><input type="range" min="-50" max="50" step="1" data-size aria-label="${L('카메라 크기', 'Size of the cameras')}"></span>${button('larger', 'larger', L('카메라 크게', 'Larger'), { text: false })}</span>`;
+/** Shows the size; the pictures go on meanwhile. */
+function size(n, keep = true) {
+  const v = Math.min(MOST, Math.max(LEAST, Math.round(n))); if (keep) app.setLook({ cameraSize: v }); const at = $('.zoom', host); if (!at) return;
+  $('.cards', host).style.setProperty('--size', v / 100); const bar = $('[data-size]', at); if (Number(bar.value) !== Math.round(toPlace(v)) || !keep) bar.value = toPlace(v); bar.setAttribute('aria-valuetext', `${v}%`);
+  $('[data-act=usual]', at).textContent = `${v}%`; $('[data-act=smaller]', at).disabled = v <= LEAST; $('[data-act=larger]', at).disabled = v >= MOST;
+}
 export async function draw(h, a = app) {
   host = h; app = a; all = await get('cameras');
   if (!host.isConnected) return;
@@ -19,9 +30,10 @@ export async function draw(h, a = app) {
   const tab = (v, g, t) => `<button type="button" class="btn ${(app.filters.tab === 'films') === v ? 'on' : ''}" data-films="${v}">${icon(g)}<span>${t}</span></button>`;
   const tabs = may(S.me.role === 'custom' ? 'viewer' : 'operator', 'recordings') ? `<span class="segment">${tab(false, 'camera', L('실시간', 'Live'))}${tab(true, 'record', L('녹화', 'Recordings'))}</span>` : '';
   if (app.filters.tab === 'films') { await recorded(tabs); return; }
-  host.innerHTML = `${head(L('카메라', 'Cameras'), tabs + (admin ? (desktop ? button('webcam', 'render', L('이 컴퓨터의 웹캠 연결', 'Use this computer’s webcam')) : '') + button('search', 'search', L('네트워크에서 장치 찾기', 'Find devices in the network')) + button('new', 'plus', L('카메라 추가', 'Add camera'), { cls: 'primary' }) : ''))}<section class="cards wide">${all.map((c) => `<article class="card cam" data-id="${c.id}"><div class="live"></div><footer>${icon('camera')}<div><h3>${esc(c.name)}</h3><small title="${esc(c.model)}">${esc(c.model)}</small></div><i class="grow"></i>${admin ? `<select data-record aria-label="${L('녹화', 'Recording')}" title="${L('녹화', 'Recording')}">${HOW().map(([k, t]) => `<option value="${k}" ${k === (c.record ?? '') ? 'selected' : ''}>${t}</option>`).join('')}</select>` : ''}${button('big', 'eye', L('크게 보기', 'Larger'), { text: false })}${desktop && local(c) ? button('window', 'render', L('카메라 프로그램 열기', 'Open the camera program'), { text: false }) : ''}${admin ? `${button('edit', 'pen', L('바꾸기', 'Change'), { text: false })}${button('del', 'trash', L('삭제', 'Delete'), { text: false })}` : ''}</footer></article>`).join('') || empty('camera', L('아직 카메라가 없습니다. ONVIF 카메라를 추가하세요. 이 컴퓨터의 웹캠은 카메라 프로그램(MyOfficeStation Camera)이 ONVIF 카메라로 만들어 줍니다.', 'No cameras yet: add an ONVIF camera. The camera program (MyOfficeStation Camera) turns this computer’s webcam into one.'))}</section>`;
+  host.innerHTML = `${head(L('카메라', 'Cameras'), tabs + (admin ? (desktop ? button('webcam', 'render', L('이 컴퓨터의 웹캠 연결', 'Use this computer’s webcam')) : '') + button('search', 'search', L('네트워크에서 장치 찾기', 'Find devices in the network')) + button('new', 'plus', L('카메라 추가', 'Add camera'), { cls: 'primary' }) : '') + (all.length ? zoom() : ''))}<section class="cards wide ${all.length ? 'sized' : ''}">${all.map((c) => `<article class="card cam" data-id="${c.id}"><div class="live"></div><footer>${icon('camera')}<div><h3>${esc(c.name)}</h3><small title="${esc(c.model)}">${esc(c.model)}</small></div><i class="grow"></i>${admin ? `<select data-record aria-label="${L('녹화', 'Recording')}" title="${L('녹화', 'Recording')}">${HOW().map(([k, t]) => `<option value="${k}" ${k === (c.record ?? '') ? 'selected' : ''}>${t}</option>`).join('')}</select>` : ''}${button('big', 'eye', L('크게 보기', 'Larger'), { text: false })}${desktop && local(c) ? button('window', 'render', L('카메라 프로그램 열기', 'Open the camera program'), { text: false }) : ''}${admin ? `${button('edit', 'pen', L('바꾸기', 'Change'), { text: false })}${button('del', 'trash', L('삭제', 'Delete'), { text: false })}` : ''}</footer></article>`).join('') || empty('camera', L('아직 카메라가 없습니다. ONVIF 카메라를 추가하세요. 이 컴퓨터의 웹캠은 카메라 프로그램(MyOfficeStation Camera)이 ONVIF 카메라로 만들어 줍니다.', 'No cameras yet: add an ONVIF camera. The camera program (MyOfficeStation Camera) turns this computer’s webcam into one.'))}</section>`;
   for (const a of host.querySelectorAll('[data-id]')) watch($('.live', a), a.dataset.id, () => a.isConnected);
-  host.onclick = act;
+  size(sized(), false);
+  host.onclick = act; host.oninput = (e) => { if ('size' in e.target.dataset) size(ofPlace(Number(e.target.value))); };
   host.onchange = async (e) => { if ('record' in e.target.dataset) try { await put(`cameras/${e.target.closest('[data-id]').dataset.id}/record`, { record: e.target.value }); say(L('녹화 방식을 바꿨습니다.', 'Changed how it records.')); } catch (x) { say(problem(x), true); } };
 }
 async function recorded(tabs) {
@@ -35,7 +47,9 @@ async function recorded(tabs) {
 }
 async function act(e) {
   const t = e.target.closest('[data-films]'); if (t) { app.go('cameras', t.dataset.films === 'true' ? { tab: 'films' } : {}); return; }
+  if (e.target.closest('[data-act=usual]')) { size(100); return; }
   const b = e.target.closest('.btn'); if (!b) return;
+  if (b.dataset.act === 'smaller' || b.dataset.act === 'larger') { const n = sized(); size(b.dataset.act === 'larger' ? (Math.floor(n / 10) + 1) * 10 : (Math.ceil(n / 10) - 1) * 10); return; }
   const c = all.find((x) => String(x.id) === b.closest('[data-id]')?.dataset.id);
   try {
     if (b.dataset.act === 'webcam') {
@@ -51,6 +65,19 @@ async function act(e) {
     if ((b.dataset.act === 'new' || b.dataset.act === 'edit') && (await edit(c))) await draw(host);
     if (b.dataset.act === 'del' && (await confirm(L('카메라 삭제', 'Delete camera'), L(`‘${c.name}’을(를) 지울까요? 이미 저장된 사진은 남습니다.`, `Delete ${c.name}? Pictures already kept stay.`), L('삭제', 'Delete')))) { await del(`cameras/${c.id}`); if (desktop && local(c)) await invoke('webcam', { on: false }); await draw(host); }
   } catch (x) { say(problem(x), true); }
+}
+/** For the menu of the right button. */
+export function context(at) {
+  const run = (f) => async () => { try { await f(); } catch (x) { say(problem(x), true); } };
+  const row = at.closest('[data-row]');
+  if (row) {
+    const r = films.find((x) => String(x.id) === row.dataset.row); if (!r) return []; const again = () => $('[data-f=day]', host)?.dispatchEvent(new Event('change', { bubbles: true }));
+    return [{ icon: 'play', label: L('재생', 'Play'), run: run(async () => { if ((await play(r)) === 'delete') again(); }) }, { icon: 'export', label: L('AVI로 저장', 'Save as AVI'), run: run(() => store(r)) }, ...(may('admin', 'recordings') ? [{ icon: 'trash', label: L('녹화 삭제', 'Delete recording'), run: run(async () => { if (await discard(r)) again(); }) }] : [])];
+  }
+  const c = all.find((x) => String(x.id) === at.closest('[data-id]')?.dataset.id); if (!c) return [];
+  const films1 = may(S.me.role === 'custom' ? 'viewer' : 'operator', 'recordings') ? [{ icon: 'list', label: L('이 카메라의 녹화', 'Recordings of this camera'), run: () => app.go('cameras', { tab: 'films', camera: c.id }) }] : [];
+  const how = may('admin', 'cameras') ? HOW().map(([k, t]) => ({ icon: { '': 'pause', event: 'bell', always: 'record' }[k], label: k ? L(`녹화: ${t}`, `Record: ${t}`) : t, checked: k === (c.record ?? ''), run: run(async () => { await put(`cameras/${c.id}/record`, { record: k }); await draw(host); say(L('녹화 방식을 바꿨습니다.', 'Changed how it records.')); }) })) : [];
+  return [...films1, ...(how.length ? [null] : []), ...how];
 }
 /** Connects a new camera, perhaps one that was found. Answers its number, or 0. */
 export const register = (found) => edit(null, found);

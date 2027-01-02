@@ -68,6 +68,25 @@ async function act(e) {
     if (b === 'lost') { await lostCards(); redraw(); }
   } catch (x) { say(problem(x), true); }
 }
+/** For the menu of the right button. */
+export function context(at) {
+  const run = (f) => async () => { try { await f(); } catch (x) { say(problem(x), true); } }; const edit = may('operator', 'people'); const see = may('viewer', 'events');
+  const p = all.find((x) => String(x.id) === at.closest('[data-row]')?.dataset.row);
+  if (p) {
+    const on = marked.has(p.id); const only = (f) => run(async () => { if (!marked.has(p.id)) marked = new Set([p.id]); fill(); await f(); });
+    return [...(edit ? [{ icon: 'pen', label: L('사용자 바꾸기', 'Change this person'), run: () => editPerson(p) }, ...(p.active ? [{ icon: 'qr', label: L('QR 출입증', 'QR pass'), run: run(() => showPass('people', p.id)) }] : [])] : []), ...(see ? [{ icon: 'events', label: L('이 사람의 기록', 'Events of this person'), run: () => app.go('events', { person: p.name }) }] : []),
+      ...(edit ? [null, { icon: 'check', label: on ? L('고르기 취소', 'Unmark') : L('고르기', 'Mark'), checked: on, run: () => { if (on) marked.delete(p.id); else marked.add(p.id); fill(); } }, { icon: 'swap', label: on && marked.size > 1 ? L(`고른 ${marked.size}명을 다른 부서로`, `Move the ${marked.size} marked`) : L('다른 부서로', 'To another department'), run: only(movePeople) }, { icon: 'send', label: on && marked.size > 1 ? L(`고른 ${marked.size}명을 단말기로 보내기`, `Send the ${marked.size} marked to terminals`) : L('단말기로 보내기', 'Send to terminals'), run: only(() => bulk.sendPeople([...marked])) }, null, { icon: 'trash', label: L('사용자 삭제', 'Delete person'), run: run(async () => { if (await discard(p)) redraw(); }) }] : [])];
+  }
+  const way = at.closest('.branch')?.querySelector('[data-way]')?.dataset.way; if (way === undefined) return at.closest('.tree') ? [] : null;
+  const d = deps.find((x) => x.path === way); const fold = at.closest('.branch').querySelector('[data-fold]'); const to = (w) => { f.department = w; redraw(); };
+  return [{ icon: 'people', label: L('이 부서의 사람 보기', 'Show its people'), run: () => { f.department = way; branches(); fill(); } }, ...(fold ? [{ icon: 'tree', label: L('접기·펴기', 'Fold'), run: () => fold.click() }] : []),
+    ...(edit ? [null, { icon: 'plus', label: d ? L('아래에 부서 추가', 'Add a department below') : L('부서 추가', 'Add a department'), run: run(async () => { const w = await departments.edit(deps, null, d?.id ?? 0); if (w) redraw(); }) }, ...(d ? [{ icon: 'pen', label: L('부서 바꾸기', 'Change the department'), run: run(async () => { const w = await departments.edit(deps, d); if (w) to(w); }) }, { icon: 'trash', label: L('부서 삭제', 'Delete the department'), run: run(async () => { if (await departments.remove(d)) to(d.path.split('/').slice(0, -1).join('/')); }) }] : [])] : [])];
+}
+/** Asks, then deletes. True when it is done. */
+async function discard(p) {
+  if (!(await confirm(L('사용자 삭제', 'Delete person'), L(`‘${p.name}’을(를) 이 프로그램과 모든 단말기에서 지웁니다. 지난 기록은 남습니다.`, `${p.name} is deleted here and on every terminal. Past events stay.`), L('삭제', 'Delete')))) return false;
+  await del(`people/${p.id}`); return true;
+}
 async function movePeople() {
   const v = await form({ id: 'move', icon: 'swap', title: L('다른 부서로', 'To another department'), note: L(`고른 ${marked.size}명을 옮깁니다.`, `Moves the ${marked.size} marked people.`), fields: [{ k: 'department', label: L('부서', 'Department'), type: 'select', value: f.department ?? '', options: [['', L('(부서 없음)', '(none)')], ...deps.map((d) => [d.path, d.path.split('/').join(' › ')])] }], ok: L('옮기기', 'Move') });
   if (v) { await post('people/move', { ids: [...marked], department: v.department }); marked.clear(); redraw(); }
@@ -149,11 +168,10 @@ async function editPerson(p) {
       });
     },
     press: async (b, box) => {
-      if (b === 'delete') { if (!(await confirm(L('사용자 삭제', 'Delete person'), L(`‘${u.name}’을(를) 이 프로그램과 모든 단말기에서 지웁니다. 지난 기록은 남습니다.`, `${u.name} is deleted here and on every terminal. Past events stay.`), L('삭제', 'Delete')))) return false; }
       if (b === 'pass') { try { await showPass('people', p.id); } catch (x) { $('.error', box).textContent = problem(x); } return false; }
       if (b !== 'ok' && b !== 'delete') return true;
       try {
-        if (b === 'delete') { await del(`people/${p.id}`); return true; }
+        if (b === 'delete') return await discard(p);
         const v = Object.fromEntries([...box.querySelectorAll('[data-k]')].map((i) => [i.dataset.k, i.type === 'checkbox' ? i.checked : i.value]));
         if (!v.password) delete v.password;
         v.shift = Number(v.shift);

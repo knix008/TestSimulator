@@ -9,6 +9,7 @@ import { invoke } from './api.js';
 import { badge, empty, table } from './kit.js';
 import { paintNow, themeButton, themeMenu, themeNow, themes } from './look.js';
 import { KINDS, detailName, fileChoices, whatName } from './logs.js';
+import * as context from './context.js';
 import { start as startDesktop, windowButtons, windowDo } from './desktop.js';
 
 const KEY = 'myofficestation.camera.look';
@@ -302,6 +303,12 @@ document.addEventListener('click', (e) => { const a = e.target.closest('[data-ac
 document.addEventListener('change', (e) => { const k = e.target.dataset?.set; if (k) change({ [k]: e.target.type === 'checkbox' ? e.target.checked : k === 'width' ? Number(e.target.value) : e.target.value.trim() }); });
 
 const T = window.__TAURI__;
+/** The menu of the right button: on the picture what can be done with it, in the line of tools the button there. */
+context.start({ view: () => null, frame: (at) => {
+  if (at.closest('#bar')) { const b = at.closest('.btn'); return b && !b.disabled ? [{ flag: b.querySelector('svg').outerHTML, label: b.getAttribute('aria-label'), run: () => b.click() }] : []; }
+  const press = (a) => { const b = $(`[data-act=${a}]`); return b && b.offsetParent && !b.disabled ? [{ flag: b.querySelector('svg').outerHTML, label: b.getAttribute('aria-label'), run: () => b.click() }] : []; };
+  return at.closest('#screen') ? ['preview', 'save', 'register', 'stop-task', 'unlock'].flatMap(press) : [];
+} });
 setLook({});
 state = await invoke('state');
 cams = await invoke('webcams').catch(() => []);

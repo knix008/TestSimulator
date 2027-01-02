@@ -18,3 +18,16 @@ checks['the windows of zones, visitors and shifts'] = async () => {
   eq(bad, [], 'windows');
 };
 checks['with the chat open'] = async () => { korean(); act('chat'); const bad = []; for (const v of ['monitor', 'people', 'events', 'devices']) { await view(v); await sleep(150); for (const b of layout()) bad.push(`${v}: ${b}`); } act('chat'); eq(bad, [], 'layout'); };
+checks['doors by the clock, keeping them open, the panel of the plans, larger cameras'] = async () => {
+  if (!$('#chat').hidden) act('chat'); korean(); const bad = [];
+  for (const name of ['가', '나']) await api('POST', 'cameras', { name, address: CAMERA, login: 'admin', password: 'camera' });
+  const [d] = await api('GET', 'doors'); await wait('online', async () => (await api('GET', 'devices')).every((x) => x.online)); await api('POST', 'doors/hold', { on: true, doors: [d.id], minutes: 30 });
+  for (const lang of ['ko', 'en']) {
+    if (document.documentElement.lang !== lang) { act('language'); await sleep(200); }
+    location.hash = '#access?tab=doors'; await wait('doors', () => $$('#rows [data-rule=open]').length === 4); bad.push(...layout().map((x) => `${lang} doors: ${x}`)); ok($('#view').scrollWidth <= $('#view').clientWidth + 1, `${lang} doors: too wide`);
+    await view('monitor'); await wait('held', () => $('.door [data-act=release]')); bad.push(...layout().map((x) => `${lang} monitor: ${x}`)); act('hold', $$('.door')[1]); const w = await dialog('hold'); set($('[data-k=span]', w), 'at'); bad.push(...layout(w).map((x) => `${lang} hold: ${x}`)); press('hold', 'cancel'); await gone('hold');
+    await view('cameras'); await wait('cameras', () => $$('.cam').length >= 2); for (const v of [-50, 0, 50]) { set($('[data-size]'), String(v)); bad.push(...layout().map((x) => `${lang} cameras ${v}: ${x}`)); ok($('#view').scrollWidth <= $('#view').clientWidth + 1, `${lang} cameras ${v}: too wide`); } act('usual');
+    await view('plans'); await wait('the panel', () => $$('.thing img').length > 30); act('lay'); await wait('laying', () => $('.laying')); bad.push(...layout().map((x) => `${lang} plans: ${x}`)); const r = $('.sheet').getBoundingClientRect(); ok(r.width > 250 && r.height > 180, `${lang} plans: no room ${r.width}×${r.height}`); ok($('.stocks').scrollWidth <= $('.stocks').clientWidth, `${lang} the panel is too wide`); act('stop'); await wait('done', () => !$('.laying'));
+  }
+  await api('POST', 'doors/hold', { on: false, doors: [] }); eq(bad, [], 'layout');
+};

@@ -43,6 +43,14 @@ impl Memory {
         let waiting = self.events.iter().map(|l| (l.rsplit_once("\tindex=").map_or("", |x| x.1.trim()).to_string(), json!(l))).collect();
         (vec![people, faces, uploads, waiting], json!({ "schedules": self.schedules, "joined": self.joined, "offers": self.offers }))
     }
+    fn renumber(&mut self, from: &str, to: &str) {
+        if let Some(mut u) = self.users.remove(from) { u.insert("pin".into(), to.into()); self.users.insert(to.into(), u); }
+        if let Some(f) = self.faces.remove(from) { self.faces.insert(to.into(), f); }
+        if let Some(u) = self.uploads.remove(from) { self.uploads.insert(to.into(), u); }
+        // Rights that came for the number were the other person's.
+        self.rights.remove(from);
+        if self.own.remove(from) { self.own.insert(to.into()); }
+    }
     pub(crate) fn from_parts(parts: Vec<BTreeMap<String, serde_json::Value>>, rest: serde_json::Value) -> Option<Memory> {
         let mut m: Memory = if rest.is_null() { Memory::default() } else { serde_json::from_value(rest).ok()? };
         let [people, faces, uploads, waiting] = <[_; 4]>::try_from(parts).ok()?;
@@ -351,7 +359,7 @@ impl Device {
                 pins.into_iter().map(|p| serde_json::json!({ "pin": p, "name": m.users.get(p).and_then(|u| u.get("name")), "photo": m.uploads.get(p), "print": m.faces.get(p).filter(|f| !f.is_empty()).map(|f| words::print_text(f)) })).collect()
             };
             if some.is_empty() { return Ok(()) }
-            let (status, _) = self.ask_for(Duration::from_secs(60), "POST", &format!("bundle?SN={}", self.sn), &serde_json::json!({ "people": some }).to_string())?;
+            let (status, body) = self.ask_for(Duration::from_secs(60), "POST", &format!("bundle?SN={}", self.sn), &serde_json::json!({ "people": some }).to_string())?;
             if status != 200 { return Err(format!("status {status}")) }
             let mut m = self.memory();
             for p in some.iter().filter_map(|p| p["pin"].as_str()) {
@@ -359,7 +367,11 @@ impl Device {
                 if some.iter().any(|s| s["pin"] == p && s["photo"].as_str() == m.uploads.get(p).map(String::as_str)) { m.uploads.remove(p); }
                 m.offers.remove(p);
             }
+            // A number that was somebody else's at the server: here it changes too.
+            let moved: Vec<(String, String)> = body.lines().filter_map(|l| l.strip_prefix("PIN=")?.split_once(" TO=")).map(|(a, b)| (a.to_string(), b.trim().to_string())).filter(|(_, b)| words::pin_ok(b)).collect();
+            for (a, b) in &moved { m.renumber(a, b); }
             drop(m);
+            for (a, b) in &moved { self.record(journal::SYSTEM, "person-renumbered", b, a); }
             self.record(journal::SYSTEM, "people-sent", "", &some.len().to_string());
             self.saved();
         }

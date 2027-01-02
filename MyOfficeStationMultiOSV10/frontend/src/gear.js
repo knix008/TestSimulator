@@ -29,8 +29,8 @@ export function modelOf(kind, chosen, says = '') {
 }
 export const usualHeight = (kind, model) => MODELS[kind]?.[model]?.[2] ?? 0;
 
-const mat = (color, roughness = 0.5, metalness = 0, more = {}) => new THREE.MeshStandardMaterial({ color, roughness, metalness, ...more });
-const M = {
+export const mat = (color, roughness = 0.5, metalness = 0, more = {}) => new THREE.MeshStandardMaterial({ color, roughness, metalness, ...more });
+export const M = {
   white: mat('#e9ecef', 0.42), pale: mat('#c9ced4', 0.5), dark: mat('#23272d', 0.5), black: mat('#0b0d10', 0.16, 0.25),
   steel: mat('#9aa3ad', 0.3, 0.85), rubber: mat('#15181c', 0.85), smoke: new THREE.MeshPhysicalMaterial({ color: '#11161c', roughness: 0.06, metalness: 0.1, transparent: true, opacity: 0.62, clearcoat: 1 }),
   glass: new THREE.MeshPhysicalMaterial({ color: '#0d1b33', roughness: 0.04, metalness: 0.4, clearcoat: 1 }), infra: mat('#4b1518', 0.3, 0.2), wood: mat('#b98a5b', 0.6), pane: new THREE.MeshPhysicalMaterial({ color: '#bcd8ea', roughness: 0.08, transparent: true, opacity: 0.35 }),
@@ -38,11 +38,12 @@ const M = {
 /** They are shared by all: only what a piece owns is thrown away with it. */
 const shared = new Set(Object.values(M));
 export const own = (m) => !shared.has(m);
+export const share = (m) => { shared.add(m); return m; };
 
-const add = (to, geometry, material, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => { const m = new THREE.Mesh(geometry, material); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); m.castShadow = m.receiveShadow = true; to.add(m); return m; };
-const block = (w, h, d, r = 0.004) => new RoundedBoxGeometry(w, h, d, 4, Math.min(r, w / 2.01, h / 2.01, d / 2.01));
-const tube = (r, h, r2 = r, n = 40) => new THREE.CylinderGeometry(r, r2, h, n);
-const ACROSS = Math.PI / 2;
+export const add = (to, geometry, material, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => { const m = new THREE.Mesh(geometry, material); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); m.castShadow = m.receiveShadow = true; to.add(m); return m; };
+export const block = (w, h, d, r = 0.004) => new RoundedBoxGeometry(w, h, d, 4, Math.min(r, w / 2.01, h / 2.01, d / 2.01));
+export const tube = (r, h, r2 = r, n = 40) => new THREE.CylinderGeometry(r, r2, h, n);
+export const ACROSS = Math.PI / 2;
 /** A lens looking along +z: barrel, ring and glass. */
 function lens(to, r, x, y, z) {
   add(to, tube(r * 1.35, r * 0.9), M.black, x, y, z, ACROSS);
@@ -187,17 +188,5 @@ export function door() {
   still(g); const base = g.userData.state;
   g.userData.state = (s) => { base(s); g.userData.wanted = s.open ? -1.35 : 0; };
   g.userData.leaf = leaf; g.userData.wanted = 0;
-  return g;
-}
-
-/** Furniture of the sample floor: a desk with a screen, a round table with chairs. */
-export function desk(w, d) {
-  const g = new THREE.Group(); add(g, block(w, 0.03, d, 0.01), M.wood, 0, 0.72, 0); for (const x of [-w / 2 + 0.05, w / 2 - 0.05]) add(g, block(0.04, 0.7, d - 0.1, 0.008), M.pale, x, 0.36, 0);
-  const turned = d > w; const s = new THREE.Group(); if (turned) s.rotation.y = ACROSS; g.add(s); add(s, block(0.52, 0.32, 0.02, 0.006), M.black, 0, 1.0, -0.12); add(s, tube(0.02, 0.12), M.steel, 0, 0.79, -0.13); add(s, block(0.4, 0.012, 0.13, 0.004), M.dark, 0, 0.745, 0.1);
-  return g;
-}
-export function table(r) {
-  const g = new THREE.Group(); add(g, tube(r, 0.03), M.white, 0, 0.72, 0); add(g, tube(0.04, 0.7), M.steel, 0, 0.36, 0); add(g, tube(r * 0.5, 0.02), M.steel, 0, 0.01, 0);
-  for (let i = 0; i < 4; i++) { const a = (i * Math.PI) / 2 + 0.6; const c = new THREE.Group(); c.position.set(Math.cos(a) * (r + 0.25), 0, Math.sin(a) * (r + 0.25)); c.rotation.y = -a - ACROSS; g.add(c); add(c, block(0.4, 0.05, 0.4, 0.02), M.dark, 0, 0.45, 0); add(c, block(0.4, 0.4, 0.04, 0.015), M.dark, 0, 0.7, -0.19); add(c, tube(0.025, 0.44), M.steel, 0, 0.22, 0); }
   return g;
 }

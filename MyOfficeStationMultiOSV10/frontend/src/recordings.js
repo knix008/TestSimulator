@@ -17,6 +17,14 @@ export async function list(at, f) {
   ], v.rows) : empty('record', L('녹화가 없습니다. 카메라마다 ‘녹화’를 기록이 있을 때 또는 항상으로 고르세요.', 'No recordings. Choose for each camera when it records.'));
   return v;
 }
+/** Asks, then deletes. True when it is gone. */
+export async function discard(r) { if (!(await confirm(L('녹화 삭제', 'Delete recording'), L('이 녹화를 지울까요? 되돌릴 수 없습니다.', 'Delete this recording? It cannot be undone.'), L('삭제', 'Delete')))) return false; await del(`recordings/${r.id}`); return true; }
+export async function store(r) {
+  const parts = []; let have = 0;
+  for (;;) { const v = await get(`recordings/${r.id}/avi?from=${have}`); const p = Uint8Array.from(atob(v.piece), (c) => c.charCodeAt(0)); parts.push(p); have += p.length; if (have >= v.size || !p.length) break; }
+  const all = new Uint8Array(have); let n = 0; for (const p of parts) { all.set(p, n); n += p.length; }
+  await saveBytes(`${(r.name ?? 'camera').replace(/[\\/:*?"<>|]/g, ' ')} ${r.starts.replace(/:/g, '-')}.avi`, all, 'video/x-msvideo');
+}
 /** Resolves with 'delete' when the recording was deleted. */
 export function play(r, title) {
   let frames = []; let total = r.frames; let i = 0; let on = true; let open = true;
@@ -44,13 +52,8 @@ export function play(r, title) {
     },
     press: async (b) => {
       try {
-        if (b === 'delete') { if (!(await confirm(L('녹화 삭제', 'Delete recording'), L('이 녹화를 지울까요? 되돌릴 수 없습니다.', 'Delete this recording? It cannot be undone.'), L('삭제', 'Delete')))) return false; await del(`recordings/${r.id}`); }
-        if (b === 'save') {
-          const parts = []; let have = 0;
-          for (;;) { const v = await get(`recordings/${r.id}/avi?from=${have}`); const p = Uint8Array.from(atob(v.piece), (c) => c.charCodeAt(0)); parts.push(p); have += p.length; if (have >= v.size || !p.length) break; }
-          const all = new Uint8Array(have); let n = 0; for (const p of parts) { all.set(p, n); n += p.length; }
-          await saveBytes(`${(r.name ?? 'camera').replace(/[\\/:*?"<>|]/g, ' ')} ${r.starts.replace(/:/g, '-')}.avi`, all, 'video/x-msvideo'); return false;
-        }
+        if (b === 'delete' && !(await discard(r))) return false;
+        if (b === 'save') { await store(r); return false; }
       } catch (x) { say(problem(x), true); return false; }
       open = false; return true;
     },

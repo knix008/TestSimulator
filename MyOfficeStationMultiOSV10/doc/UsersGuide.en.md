@@ -34,12 +34,17 @@ The **toolbar** has what every view needs. It shows pictures only; the name appe
 | Back, Forward, Refresh | go back to a view, or read it again |
 | New | person, visit, access group, schedule, zone, floor plan, automatic rule, virtual terminal, camera |
 | Open a door | opens the chosen door from here |
+| Keep doors open, schedules | keep doors open, end it, go to the doors by the clock |
 | Try to enter | shows a card or face at a virtual terminal |
 | Locks and guards | lock and unlock every door, begin and end guards |
 | Fire alarm | raise it, drill, end it |
 | Ask AI | the panel Ask and find (Ctrl+K) |
 
 The line below holds the tools of the present view. The two blue buttons in the title line fold the menu at the left and the panel Ask and find. Buttons you may not use are not shown.
+
+**The right button:** press it on a door, a terminal, a person, an event or a panel, and what can be done there appears as icons. The name of an icon shows below as the mouse or the arrow keys reach it. What cannot be done now is left out. Fields for text keep their usual menu, with Paste.
+
+![The menu of the right button](images/en/context.webp)
 
 At the right of the toolbar the palette changes the theme and the flag the language. The bar at the bottom shows the state of server, terminals and database.
 
@@ -52,6 +57,7 @@ A click on a number at the top leads to its view. On the card of a door:
 - **Open** opens the door for the time set.
 - **Look** shows its camera, when the door has one.
 - **Lock, Unlock**: nobody comes in through a locked door. The exit button and the fire alarm work as before.
+- **Keep it open** holds the door [open](#keeping-doors-open). Meanwhile the button reads **End keeping it open**.
 - **Door settings**: name, seconds open, camera and [rules of the door](#rules-of-a-door). With a camera, each event at the door keeps a picture.
 - **Silence** appears while there is an alarm.
 
@@ -68,18 +74,55 @@ A click on an event opens its details and picture.
 - **Showing who one is:** everything chosen, a face and a card for example, has to be shown within 20 seconds.
 - **Two people:** the door opens when two people show up within 20 seconds. One of them can be asked to belong to a group.
 
+### Keeping doors open
+
+![Keeping doors open](images/en/hold.webp)
+
+For an event or a move, when doors have to stand open. Begin at the card of a door, in the toolbar, on a floor plan, or under **Access**, **Doors by the clock**.
+
+1. Choose the doors, or **Every door**.
+2. Choose how long: 10 minutes to 8 hours, **Until it is ended by hand**, or **At a date and time** to set it beforehand.
+3. It ends by itself when the time is over. **End keeping it open** ends it earlier.
+
+Anybody can pass meanwhile. When several rules meet, they count in this order: fire alarm, locked by hand, kept open by hand, the schedule that locks, the schedule that opens. Locking a door ends keeping it open. Doors tied by an interlock cannot be kept open together, and doors whose terminal is away are not opened but named.
+
 ## Floor plans
 
 ![Floor plans](images/en/plans.webp)
 
 The building in 3D, floor by floor. Doors, terminals, cameras and zones stand in their places, look much like the real ones and show their state. Drag to turn, drag with the right button to move, and use the wheel to come nearer. With several floors, look at one or at **All floors**. Click a door to open or lock it, a camera to see its picture.
 
-1. Make a **New plan** with a name and a floor, and press **Change the layout**.
-2. **Choose a picture** of the floor (JPEG, PNG, WebP, SVG) and enter its real width. **Draw walls** raises the walls.
-3. Under **Place or connect a device** choose doors, terminals and cameras and drag them to their places. Near a wall they are fixed to it. Looks, height and direction can be set. New devices are connected here too.
-4. **Save**. The menu of a device takes it off the plan, or deletes it altogether.
+### Drag things into place
 
 ![Changing the layout](images/en/layout.webp)
+
+Drag from the panel **Things to place** at the left onto the plan. A click puts a thing in the middle of the floor. The layout can be changed from then on; **Save** keeps it.
+
+| Group | What is in it |
+|---|---|
+| Doors and devices | doors, cameras, terminals and zones that are not on this plan yet |
+| Connect new | a new camera, a virtual terminal, a search of the network |
+| Planned devices | places for devices you do not have yet. Choose the real one later under **Is really** |
+| Building | plain doors, windows, gates, pillars, stairs, fire extinguishers |
+| Office and break room | desks, meeting tables, bookshelves, sofas, plants and more |
+
+- Drag things about. What hangs on a wall goes to a wall near by; doors and windows go into it.
+- Looks, height, direction and size of the chosen thing are at the top right.
+- Keys: the arrows move, R turns, Ctrl+D makes another one, Delete takes it off. Esc gives up while dragging.
+- Taking a door or device off the plan does not delete it. To do that, click it and choose **Delete**.
+
+### A building out of a drawing
+
+![A floor out of a drawing](images/en/drawing.webp)
+
+1. Press **Make a new floor of a drawing** and choose a floor plan (JPEG, PNG, WebP, SVG).
+2. Enter name, floor and the real width of the picture. If you do not know it, guess.
+3. Dark strokes become walls; where a wall is broken, a door or a window goes in. Compare with the drawing, correct and save.
+4. If you guessed the width, click a wall and enter its real length. The whole floor is scaled to it.
+
+![The building it makes](images/en/built.webp)
+
+This works with clean drawings that are straight. Slanted and round walls are not found: use **Draw walls**. Where furniture or dimension lines crowd the drawing, walls may be missing or too many. For a floor that is there already, use **Choose a picture** while changing the layout.
 
 ## People
 
@@ -165,6 +208,12 @@ A **schedule** has up to three spans for each day of the week. On a day without 
 
 ![A schedule](images/en/schedule.webp)
 
+### Doors by the clock
+
+![Doors by the clock](images/en/clock.webp)
+
+The tab **Doors by the clock** shows when doors open and lock by themselves. Choose for each door the schedule by which it **stands open** and the one by which it is **locked**; it counts at once. In the bar **Today** green is open, red is locked, and the line is now. Doors can be kept open from here as well.
+
 ## Zones
 
 ![Zones](images/en/zones.webp)
@@ -215,11 +264,24 @@ Terminals connect to the server (HTTP Push). **How to connect** shows the addres
 
 1. In the terminal's communication settings open the cloud server (ADMS).
 2. Enter the server address and port. Turn the domain name off, and HTTPS on only after turning on [Encryption](#encryption).
-3. Soon the terminal appears here as **Waiting**. Compare the serial number with the device, then approve.
+3. Soon the terminal appears here as **Waiting**. Compare the serial number with the device, then press **Approve**.
+4. Choose who may come in there: everybody registered now, the people of access groups, or later. Their data and faces are sent to the terminal.
 
 If nothing appears, check whether the firewall of the server computer blocks port 8718. An approved terminal that calls from another address has to be approved again.
 
 **Find devices in the network** lists cameras and terminals of the same network. ONVIF cameras are connected right there; for terminals it shows how to connect them. Terminals that only speak a protocol their maker keeps to itself are found but cannot be connected.
+
+### Giving a terminal its people
+
+![Giving a terminal its people](images/en/give.webp)
+
+People are kept at the server. Somebody registered at a face terminal is sent there too, so nobody has to register again when a terminal is added or replaced.
+
+1. Choose **Give it people** in the gear menu of the terminal, or in the menu of the right button.
+2. Choose everybody, or access groups.
+3. They may now enter at the doors of that terminal. Who was there already stays.
+
+Choosing everybody makes an access group with the name of the terminal; People registered later are not in it by themselves: add them to that group, or send again. What describes a face differs from maker to maker: at a terminal of another maker only people with a photo can enter by face.
 
 The gear menu renames a terminal, lists its commands, sends everything again, restarts or deletes it.
 
@@ -248,6 +310,8 @@ It then waits for approval under Terminals. The order of `--reader` gives the do
 ## Cameras
 
 ![Cameras](images/en/cameras.webp)
+
+The slider in the toolbar makes the pictures smaller or larger, from 50% to 300%. The buttons at its sides go by 10%, and a click on the number returns to 100%. The size is kept for the next time.
 
 Cameras are programs or devices of their own, connected by ONVIF.
 

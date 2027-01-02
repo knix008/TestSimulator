@@ -4,11 +4,12 @@ import { icon } from './icons.js';
 import { $, button, dialog, esc, say } from './ui.js';
 import { S, get, may, post, put } from './api.js';
 import { problem } from './i18n.js';
+import { holdWindow, holdWords, holding, lockAll, release } from './doors.js';
 import { badge, empty, eventColumns, head, jpeg, rowsDo, showEvent, table } from './kit.js';
 
 let host; let app; let fresh = new Set();
 /** The state of a door in one word and one colour. */
-export const doorState = (d) => (!d.online ? ['info', L('단말기 끊김', 'Offline')] : d.alarm ? ['alarm', L('경보', 'Alarm')] : d.mode === 'fire' ? ['alarm', L('비상 개방', 'Held open')] : d.mode === 'lock' ? ['denied', L('잠김', 'Locked')] : d.mode === 'open' ? ['granted', L('개방 시간', 'Open hours')] : d.sensor === 2 ? ['denied', L('열림', 'Open')] : d.sensor === 1 ? ['granted', L('닫힘', 'Closed')] : ['granted', L('정상', 'Normal')]);
+export const doorState = (d) => (!d.online ? ['info', L('단말기 끊김', 'Offline')] : d.alarm ? ['alarm', L('경보', 'Alarm')] : d.mode === 'fire' ? ['alarm', L('비상 개방', 'Held open')] : d.mode === 'lock' ? ['denied', L('잠김', 'Locked')] : d.mode === 'force' ? ['denied', L('강제 개방', 'Kept open')] : d.mode === 'open' ? ['granted', L('개방 시간', 'Open hours')] : d.sensor === 2 ? ['denied', L('열림', 'Open')] : d.sensor === 1 ? ['granted', L('닫힘', 'Closed')] : ['granted', L('정상', 'Normal')]);
 
 export function draw(h, a) {
   host = h; app = a; fresh = new Set();
@@ -30,7 +31,7 @@ function fill() {
   const wait = devices.filter((d) => !d.approved).length;
   const tile = (glyph, n, text, to, cls = '') => `<button type="button" class="tile ${cls}" data-to="${to}">${icon(glyph)}<b>${n}</b><span>${text}</span></button>`;
   $('.tiles', host).innerHTML = tile('check', today.granted, L('오늘 승인', 'Granted today'), 'granted') + tile('close', today.denied, L('오늘 거부', 'Denied today'), 'denied') + tile('bell', today.alarm, L('오늘 경보', 'Alarms today'), 'alarm', today.alarm ? 'warn' : '') + tile('terminal', `${on.filter((d) => d.online).length}/${on.length}`, wait ? L(`단말기 · 승인 대기 ${wait}`, `Terminals · ${wait} waiting`) : L('연결된 단말기', 'Terminals online'), 'devices', wait ? 'warn' : '') + tile('people', people, visitors ? L(`사용자 · 방문 중 ${visitors}`, `People · ${visitors} visiting`) : L('사용자', 'People'), 'people');
-  $('.doors', host).innerHTML = doors.length ? doors.map((d) => { const [c, t] = doorState(d); return `<article class="card door ${c}" data-door="${d.id}"><header>${icon(d.mode === 'lock' ? 'lock' : d.sensor === 2 ? 'dooropen' : 'door')}<h3 title="${esc(d.name)}">${esc(d.name)}</h3>${badge(c, t)}</header><small>${esc(d.device)} · ${L(`문 ${d.number}`, `door ${d.number}`)}</small><footer>${may('operator', 'doors') ? button('open', 'dooropen', L('열기', 'Open'), { off: !d.online }) : ''}${d.alarm && may('operator', 'doors') ? button('quiet', 'mute', L('경보 끄기', 'Silence')) : ''}${may('operator', 'doors') ? button(d.locked ? 'unlock' : 'lock', d.locked ? 'unlock' : 'lock', d.locked ? L('잠금 풀기', 'Unlock') : L('잠그기', 'Lock'), { text: false }) : ''}${d.camera ? button('look', 'camera', L('카메라 보기', 'Look'), { text: false }) : ''}${may('admin', 'doors') ? button('door-edit', 'pen', L('문 설정', 'Door settings'), { text: false }) : ''}</footer></article>`; }).join('') : empty('door', L('아직 출입문이 없습니다. 단말기를 연결하거나 예제를 넣어 보세요.', 'No doors yet: connect a terminal, or add the examples.'), may('admin', 'devices') ? `<div class="pair">${button('to-devices', 'terminal', L('단말기로', 'To the terminals'))}${may('admin') ? button('demo', 'plus', L('예제 데이터 넣기', 'Add examples')) : ''}</div>` : '');
+  $('.doors', host).innerHTML = doors.length ? doors.map((d) => { const [c, t] = doorState(d); return `<article class="card door ${c}" data-door="${d.id}"><header>${icon(d.mode === 'lock' ? 'lock' : d.mode === 'force' ? 'hold' : d.sensor === 2 ? 'dooropen' : 'door')}<h3 title="${esc(d.name)}">${esc(d.name)}</h3>${badge(c, t)}</header><small>${esc(d.device)} · ${L(`문 ${d.number}`, `door ${d.number}`)}${holding(d) ? ` · <b>${esc(holdWords(d))}</b>` : ''}</small><footer>${may('operator', 'doors') ? button('open', 'dooropen', L('열기', 'Open'), { off: !d.online }) : ''}${d.alarm && may('operator', 'doors') ? button('quiet', 'mute', L('경보 끄기', 'Silence')) : ''}${may('operator', 'doors') ? button(d.locked ? 'unlock' : 'lock', d.locked ? 'unlock' : 'lock', d.locked ? L('잠금 풀기', 'Unlock') : L('잠그기', 'Lock'), { text: false }) + (d.forced ? button('release', 'release', L('강제 개방 끝내기', 'End keeping it open'), { text: false }) : button('hold', 'hold', L('강제 개방…', 'Keep it open…'), { text: false })) : ''}${d.camera ? button('look', 'camera', L('카메라 보기', 'Look'), { text: false }) : ''}${may('admin', 'doors') ? button('door-edit', 'pen', L('문 설정', 'Door settings'), { text: false }) : ''}</footer></article>`; }).join('') : empty('door', L('아직 출입문이 없습니다. 단말기를 연결하거나 예제를 넣어 보세요.', 'No doors yet: connect a terminal, or add the examples.'), may('admin', 'devices') ? `<div class="pair">${button('to-devices', 'terminal', L('단말기로', 'To the terminals'))}${may('admin') ? button('demo', 'plus', L('예제 데이터 넣기', 'Add examples')) : ''}</div>` : '');
   $('.log .scroll', host).innerHTML = S.events.length ? table(eventColumns().map((c, i) => (i ? c : { ...c, cell: (e) => esc(e.at.slice(5)) })), S.events.slice(0, 100)) : empty('events', L('아직 기록이 없습니다.', 'Nothing has happened yet.'));
   for (const r of host.querySelectorAll('.log [data-row]')) if (fresh.has(Number(r.dataset.row))) r.classList.add('new');
 }
@@ -43,12 +44,25 @@ async function act(e) {
     if (b.dataset.act === 'open') { await post(`doors/${d.id}/open`); say(L(`‘${d.name}’에 열기 명령을 보냈습니다.`, `Told ${d.name} to open.`)); }
     if (b.dataset.act === 'quiet') await post(`doors/${d.id}/quiet`);
     if (b.dataset.act === 'lock' || b.dataset.act === 'unlock') await post('lockdown', { on: b.dataset.act === 'lock', doors: [d.id] });
+    if (b.dataset.act === 'hold') await holdWindow([d.id]);
+    if (b.dataset.act === 'release') await release([d.id]);
     if (b.dataset.act === 'look') look(d.camera, d.name);
     if (b.dataset.act === 'door-edit') await edit(d);
     if (b.dataset.act === 'to-zones') app.go('zones');
     if (b.dataset.act === 'to-devices') app.go('devices');
     if (b.dataset.act === 'demo') await demo();
   } catch (x) { say(problem(x), true); }
+}
+/** For the menu of the right button. */
+export function context(at) {
+  const see = may('viewer', 'events'); const run = (f) => async () => { try { await f(); } catch (x) { say(problem(x), true); } };
+  const e = S.events.find((x) => String(x.id) === at.closest('.log [data-row]')?.dataset.row);
+  if (e) return [{ icon: 'eye', label: L('자세히 보기', 'Look at it'), run: () => showEvent(e, app.go) }, ...(see && e.pin ? [{ icon: 'person', label: L('이 사람의 기록', 'Events of this person'), run: () => app.go('events', e.name ? { person: e.name } : { text: e.pin }) }] : []), ...(see && e.door ? [{ icon: 'door', label: L('이 문의 기록', 'Events at this door'), run: () => app.go('events', { door: e.door }) }] : [])];
+  const d = S.live?.doors.find((x) => String(x.id) === at.closest('.door[data-door]')?.dataset.door);
+  const op = may('operator', 'doors'); const times = may('viewer', 'access') ? [{ icon: 'clock', label: L('문 일정', 'Schedules of the doors'), run: () => app.go('access', { tab: 'doors' }) }] : [];
+  if (d) return [...(see ? [{ icon: 'events', label: L('이 문의 기록', 'Events at this door'), run: () => app.go('events', { door: d.name }) }] : []), ...times];
+  if (at.closest('.tile')) return [];
+  return [...(op ? [{ icon: 'hold', label: L('강제 개방…', 'Keep doors open…'), run: () => holdWindow() }, { icon: 'release', label: L('강제 개방 모두 끝내기', 'End keeping doors open'), disabled: !S.live?.doors.some((x) => x.forced), run: run(() => release()) }, { icon: 'lock', label: L('모든 문 잠그기', 'Lock every door'), run: () => lockAll(true) }, { icon: 'unlock', label: L('모든 문 잠금 풀기', 'Unlock every door'), disabled: !S.live?.doors.some((x) => x.locked), run: () => lockAll(false) }] : []), ...times];
 }
 export async function demo() { const { lang } = await import('./i18n.js'); await post('demo', { ko: lang() === 'ko' }); say(L('예제 사용자, 가상 단말기, 2주 분량의 기록을 넣었습니다.', 'Added example people, a virtual terminal and two weeks of events.')); }
 

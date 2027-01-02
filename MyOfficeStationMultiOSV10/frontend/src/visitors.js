@@ -39,6 +39,14 @@ async function act(e) {
     if (b.dataset.act === 'export') await saveFile(`visitors-${today()}.csv`, csv([[L('상태', 'State'), L('이름', 'Name'), L('회사', 'Company'), L('만날 사람', 'Host'), L('목적', 'Purpose'), L('시작', 'From'), L('끝', 'Until'), L('도착', 'Arrived'), L('퇴장', 'Left')], ...shown().map((x) => [STATES()[x.state][1], x.name, x.company, x.host_name, x.purpose, x.starts, x.ends, x.arrived, x.departed])]));
   } catch (x) { say(problem(x), true); }
 }
+/** For the menu of the right button; arriving and leaving come from the row itself. */
+export function context(at) {
+  const run = (f) => async () => { try { await f(); } catch (x) { say(problem(x), true); } };
+  const v = all.find((x) => String(x.id) === at.closest('[data-row]')?.dataset.row); if (!v) return []; const op = may('operator', 'visitors'); const open = ['expected', 'in'].includes(v.state);
+  return [...(op ? [{ icon: 'pen', label: L('방문 열기', 'Open the visit'), run: run(() => edit(v)) }, ...(open ? [{ icon: 'qr', label: L('QR 출입증', 'QR pass'), run: run(() => showPass('visitors', v.id)) }] : [])] : []), ...(v.pin && may('viewer', 'events') ? [{ icon: 'events', label: L('이 방문자의 기록', 'Events of this visitor'), run: () => app.go('events', { text: v.pin }) }] : []),
+    ...(op ? [null, ...(v.state === 'expected' ? [{ icon: 'close', label: L('방문 취소', 'Call off'), run: run(async () => { await post(`visitors/${v.id}/cancel`); await load(); }) }] : []), ...(v.state !== 'in' ? [{ icon: 'trash', label: L('방문 삭제', 'Delete the visit'), run: run(async () => { if (await discard(v)) await load(); }) }] : [])] : [])];
+}
+async function discard(v) { if (!(await confirm(L('방문 삭제', 'Delete the visit'), L(`‘${v.name}’ 님의 방문을 지울까요?`, `Delete the visit of ${v.name}?`), L('삭제', 'Delete')))) return false; await del(`visitors/${v.id}`); return true; }
 async function edit(v) {
   const [people, groups, phone] = await Promise.all([get('people'), get('groups'), v ? get(`visitors/${v.id}/phone`) : '']);
   const now = new Date(); const at = (h) => { const d = new Date(now.getTime() + h * 36e5); return `${today(-(h / 24))}T${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
@@ -54,7 +62,7 @@ async function edit(v) {
     press: async (b, box) => {
       try {
         if (b === 'pass') { await showPass('visitors', v.id); return false; }
-        if (b === 'delete') { if (!(await confirm(L('방문 삭제', 'Delete the visit'), L(`‘${v.name}’ 님의 방문을 지울까요?`, `Delete the visit of ${v.name}?`), L('삭제', 'Delete')))) return false; await del(`visitors/${v.id}`); }
+        if (b === 'delete' && !(await discard(v))) return false;
         if (b === 'cancelled') await post(`visitors/${v.id}/cancel`);
         if (b === 'ok') { const n = Object.fromEntries([...box.querySelectorAll('[data-k]')].map((i) => [i.dataset.k, i.value])); n.host = Number(n.host); n.grp = Number(n.grp); await (v ? put(`visitors/${v.id}`, n) : post('visitors', n)); }
         return true;
