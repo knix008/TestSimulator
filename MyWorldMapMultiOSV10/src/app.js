@@ -24,6 +24,7 @@ import { Tutorial, lessons } from './tutorial.js';
 import { printView } from './sheets.js';
 import * as home from './home.js';
 import * as earth from './earth.js';
+import * as context from './context.js';
 import * as desk from './desktop.js';
 
 const VERSION = '1.0.0';
@@ -572,7 +573,7 @@ class App {
   open(tab) { this.bottom = tab; this.keep({ bottom: true }); this.lower(); this.arrange(); this.bar(); this.tutorial.changed(); }
   status() {
     const t = TOOLS.find((x) => x[0] === this.tool);
-    $('#status').innerHTML = this.view === 'start' ? `<span>${earth.shown(this) ? L('끌기: 돌리기 · 휠: 확대·축소 · 누르기: 고르기 · 두 번 누르기: 날아가기', 'Drag: turn · Wheel: zoom · Click: choose · Double click: fly there') : `${L('준비된 위치', 'Places')} ${PLACES.length}`}</span><span class="grow"></span><span>V${VERSION}</span>` : `<span class="help">${icon(t[1])}${L(t[5], t[6])}</span><span class="grow"></span><span id="at"></span><span id="ratio"></span><span>V${VERSION}</span>`;
+    $('#status').innerHTML = this.view === 'start' ? `<span>${earth.shown(this) ? L('끌기: 돌리기 · 휠: 확대·축소 · 누르기: 고르기 · 두 번 누르기: 날아가기 · 오른쪽 단추: 메뉴', 'Drag: turn · Wheel: zoom · Click: choose · Double click: fly there · Right click: menu') : `${L('준비된 위치', 'Places')} ${PLACES.length}`}</span><span class="grow"></span><span>V${VERSION}</span>` : `<span class="help">${icon(t[1])}${L(t[5], t[6])}</span><span class="grow"></span><span id="at"></span><span id="ratio"></span><span>V${VERSION}</span>`;
     this.ratio();
   }
   ratio() {
@@ -763,7 +764,7 @@ class App {
       case 'capital': { const c = this.country?.capital; if (c) this.fly(c, 3e5); break; }
       case 'favour': { const { doc } = this; if (this.s.favourites.some((x) => x.lon === doc.region.lon && x.lat === doc.region.lat && x.w === doc.region.w)) { say(L('이미 즐겨찾기에 있습니다.', 'It is a favourite already.')); break; } this.keep({ favourites: [...this.s.favourites, { name: doc.name, ...doc.region }] }); this.left = 'places'; this.leftPanel(); say(L(`‘${doc.name}’을(를) 즐겨찾기에 넣었습니다.`, `${doc.name} is a favourite now.`)); break; }
       case 'favourite': { const f = this.s.favourites[rest]; if (!(await this.leave())) break; await this.opened(this.fresh({ name: f.name, region: { lon: f.lon, lat: f.lat, w: f.w, h: f.h }, look: { up: liftFor(f) } })); break; }
-      case 'unfavour': this.keep({ favourites: this.s.favourites.filter((_, i) => i !== Number(rest)) }); this.leftPanel(); break;
+      case 'unfavour': this.keep({ favourites: this.s.favourites.filter((_, i) => i !== Number(rest)) }); if (this.aim?.kept !== undefined) earth.drop(this); this.leftPanel(); break;
       case 'spin': this.globe.spin(this.globe.spinning ? 0 : 6); break;
       case 'kinds': this.shut = { ...this.shut, [rest]: !this.shut?.[rest] }; this.leftPanel(); break;
       case 'map': case 'height': { const s = this.source(rest); if (s.key && !this.keyFor(s)) { say(L('이 지도는 서비스 키가 필요합니다. 설정의 ‘지도 서비스’에서 넣으세요.', 'This map needs a key of its service. Set it in Settings, Map services.')); settings(this, 'service'); break; } this.change((d) => { d[a] = rest; }); break; }
@@ -847,13 +848,18 @@ class App {
     }[id];
     showMenu(id === 'edit' && !work ? [m('new', 'file', '새 지도', 'New map')] : items, at);
   }
+  /** What can be done with a mark, a measure or a track that is chosen. */
+  itemRows(h, it) {
+    const t = (glyph, ko, en, run) => ({ glyph, label: L(ko, en), run });
+    return [t('search', '가까이 보기', 'Bring into view', () => this.reveal()), ...(h.kind === 'mark' ? [t('viewshed', '여기서 보이는 범위', 'What is seen from here', () => this.addShape('sight', [[it.lon, it.lat]], { eye: 1.7, reach: 20 }))] : []), ...(it.kind === 'line' || it.kind === 'cut' || h.kind === 'way' ? [t('profile', '단면 보기', 'Show the section', () => this.open('cut')), t('export', '단면 CSV', 'Section as CSV', () => files.csv(this))] : []), t('trash', '지우기', 'Delete', () => this.run('delete'))];
+  }
   /** What fits the place or the thing under the mouse, as rows of pictures. */
   placeMenu(p, e, on) {
     const h = p && this.hit(e, on); if (h) this.pick(h); else if (p) this.look(p);
     const it = h && this.chosen();
     const t = (glyph, ko, en, run) => ({ glyph, label: L(ko, en), run });
     const here = p ? [Number(p.lon.toFixed(6)), Number(p.lat.toFixed(6))] : null;
-    const rows = it ? [[t('search', '가까이 보기', 'Bring into view', () => this.reveal()), ...(h.kind === 'mark' ? [t('viewshed', '여기서 보이는 범위', 'What is seen from here', () => this.addShape('sight', [[it.lon, it.lat]], { eye: 1.7, reach: 20 }))] : []), ...(it.kind === 'line' || it.kind === 'cut' || h.kind === 'way' ? [t('profile', '단면 보기', 'Show the section', () => this.open('cut')), t('export', '단면 CSV', 'Section as CSV', () => files.csv(this))] : []), t('trash', '지우기', 'Delete', () => this.run('delete'))]]
+    const rows = it ? [this.itemRows(h, it)]
       : p ? [[t('mark', '표식 꽂기', 'Mark here', () => { const m = { id: stamp(), name: L(`표식 ${this.doc.marks.length + 1}`, `Mark ${this.doc.marks.length + 1}`), lon: here[0], lat: here[1], color: COLORS.mark }; this.change((d) => d.marks.push(m)); this.heights(); this.pick({ kind: 'mark', id: m.id }); }), ...(this.doc.picked && !this.stale ? [t('viewshed', '여기서 보이는 범위', 'What is seen from here', () => this.addShape('sight', [here], { eye: 1.7, reach: 20 }))] : []), t('make3d', '이 둘레를 3D로', 'The land around it in 3D', () => this.here({ lon: here[0], lat: here[1] })), ...(this.doc.picked && on !== 'globe' ? [t('newarea', '여기를 영역 가운데로', 'Centre the area here', () => this.change((d) => { [d.region.lon, d.region.lat] = here; }))] : []), t('copy', '좌표 복사', 'Copy the coordinates', () => this.copy(`${here[1]}, ${here[0]}`))],
         [...(on === 'three' ? [t('search', '가까이 날아가기', 'Fly closer', () => { const [x, y] = this.xy(here); this.v3.flyTo(x, y, this.v3.camera.far * this.v3.size / 1.35 * 0.45); }), t('flood', '물을 이 높이로', 'Water up to here', () => { const [x, y] = this.xy(here); const z = Math.round(this.v3.heightAt(x, y)); this.change((d) => { d.look.water = true; d.look.level = z; }); }), t('camera', '장면 담기', 'Keep this view', () => this.run('keepview'))] : on === 'globe' ? [t('search', '가까이 날아가기', 'Fly closer', () => this.globe.show(...here, this.globe.w / this.globe.scale() * 0.35)), t('fit', '지구 전체', 'The whole earth', () => this.globe.show(...here, 1.3e7)), ...(this.country ? [t('sheet', `${nameOf(this.country)} 전체`, `All of ${nameOf(this.country)}`, () => this.showNation())] : [])] : [t('search', '확대', 'Zoom in', () => { const r = e.target.getBoundingClientRect(); this.flat.zoomBy(1.5, e.clientX - r.left, e.clientY - r.top); }), t('fit', '영역에 맞추기', 'Fit the area', () => this.run('fit'))])]]
         : [[t('fit', '영역에 맞추기', 'Fit the area', () => this.run('fit')), t('north', '북쪽이 위로', 'North up', () => this.run('north')), t('mountain', '비스듬히', 'From a corner', () => this.run('corner'))]];
@@ -942,6 +948,7 @@ class App {
     document.addEventListener('input', (e) => { const t = e.target; if (t.dataset.sun === 'slide') { this.play(false); this.setTime(Number(t.value)); } });
     document.addEventListener('pointermove', (e) => studies.readSection(this, e));
     panels.walkTree(this);
+    context.wire(this);
     document.addEventListener('keydown', (e) => { if ('find' in e.target.dataset && e.key === 'Enter' && !e.isComposing) { e.preventDefault(); this.search(e.target.value); } });
     root.addEventListener('dragover', (e) => { if (e.dataTransfer.types.includes('Files')) e.preventDefault(); });
     root.addEventListener('drop', async (e) => { const f = e.dataTransfer.files[0]; if (!f) return; e.preventDefault(); this.openFile(f.name, new Uint8Array(await f.arrayBuffer())); });

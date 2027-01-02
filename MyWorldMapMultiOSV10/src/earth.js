@@ -8,6 +8,7 @@ import { GROUPS, PLACES } from './places.js';
 import { SITES, lately } from './home.js';
 import { sunAt, NEAREST } from './globe.js';
 import { liftFor } from './scene.js';
+import { globeMenu } from './context.js';
 import { group, root, twig, row, rows, tree, count } from './panels.js';
 
 const DOCK = 332; const WHOLE = 2.15; const ALL = 1.3e7;
@@ -49,7 +50,7 @@ export function dock(app) {
 // ───────────── what was pointed at
 
 /** The card of the chosen place. */
-function card(app) {
+export function card(app) {
   const box = $('[data-aim]'); if (!box) return; const a = app.aim; box.hidden = !a; if (!a) { box.innerHTML = ''; return; }
   const fact = (g, label, v) => `<div class="field fact">${icon(g)}<span>${label}</span><b title="${esc(v)}">${esc(v)}</b></div>`; const km = (v) => Math.round(v / 100) / 10;
   const more = a.ready ? L(a.ready.k, a.ready.e) : '';
@@ -76,20 +77,30 @@ const state = (app) => { const t = $('[data-act=earth-spin]'); if (t) { const on
 const pinAt = (app, e) => { const b = app.backdrop; const r = b.canvas.getBoundingClientRect(); const [x, y] = [e.clientX - r.left, e.clientY - r.top]; let best = null; for (const q of PLACES) { const p = b.toScreen(q.lon, q.lat); const d = p && Math.hypot(p[0] - x, p[1] - 10 - y); if (p && d < 13 && (!best || d < best[1])) best = [q, d]; } return best?.[0]; };
 const ready = (app, e, fly = true) => choose(app, { id: e.id, ready: e, name: nameOf(e), lon: e.lon, lat: e.lat, w: e.w * 1000, h: e.h * 1000 }, fly && 9e5);
 
+/** How many metres of a place that was found are made 3D. */
+export const sideOf = (f) => Math.min(60000, Math.max(3000, f.size * 1.1));
+/** How wide a country is, from its bounds, with some room. */
+const spanOf = (q) => Math.max((q[3] - q[1]) * 111320, (q[2] - q[0]) * 111320 * Math.cos((q[1] + q[3]) / 2 * Math.PI / 180), 20000) * 1.1;
+/** Chooses the pin or the place under the mouse. */
+function take(app, p, e) {
+  const pin = pinAt(app, e); if (pin) { ready(app, pin, false); return; }
+  const country = ask('country', p); const town = ask('near', { ...p, most: 1 })[0]; const side = (app.aim?.point ? app.aim.w : app.s.size * 1000);
+  choose(app, { id: 'point', point: true, name: country ? nameOf(country) : L('바다', 'The sea'), lon: p.lon, lat: p.lat, w: side, h: side, country, town });
+}
+
 /** What the globe of the start page tells. */
 export const ears = (app) => ({
   key: (s) => app.keyFor(s),
   pick(p, e) {
-    if (!shown(app)) return; const pin = pinAt(app, e); if (pin) { ready(app, pin, false); return; }
-    if (!p) { drop(app); return; }
-    const country = ask('country', p); const town = ask('near', { ...p, most: 1 })[0]; const side = (app.aim?.point ? app.aim.w : app.s.size * 1000);
-    choose(app, { id: 'point', point: true, name: country ? nameOf(country) : L('바다', 'The sea'), lon: p.lon, lat: p.lat, w: side, h: side, country, town });
+    if (!shown(app)) return;
+    if (p || pinAt(app, e)) take(app, p, e); else drop(app);
   },
+  menu(p, e) { if (!shown(app)) return; const on = p || pinAt(app, e); if (on) take(app, p, e); state(app); globeMenu(app, on, e); },
   hover() { const e = window.event; if (!shown(app) || !e?.clientX) return; const was = app.over1; app.over1 = pinAt(app, e)?.id; if (app.over1) app.backdrop.canvas.style.cursor = 'pointer'; if (was !== app.over1) mark(app); },
   moved() { if (!shown(app)) return; if (app.marked !== app.backdrop.camera.far < 0.2) mark(app); else state(app); },
 });
 const by = (app) => { const p = $('[data-made]'); if (p) p.textContent = app.backdrop?.source?.by ?? ''; };
-const drop = (app) => { app.aim = null; mark(app); card(app); dock(app); };
+export const drop = (app) => { app.aim = null; mark(app); card(app); dock(app); };
 
 /** Maps without detail of their own: after which level which other one goes on. */
 const FINER = { bluemarble: ['esri-imagery', 7], atlas: ['esri-street', 5], 'atlas-plain': ['esri-gray', 5], 'atlas-dark': ['esri-dark', 5], s2: ['esri-imagery', 14] };
@@ -122,11 +133,12 @@ export async function run(app, what) {
     case 'ready': ready(app, PLACES.find((x) => x.id === id)); break;
     case 'kept': { const f = app.s.favourites[id]; choose(app, { id: `kept-${id}`, kept: Number(id), name: f.name, lon: f.lon, lat: f.lat, w: f.w, h: f.h }, Math.max(6e5, f.w * 8)); break; }
     case 'found': {
-      const f = app.found[id]; const whole = ['country', 'sea', 'lake'].includes(f.kind); const side = Math.min(60000, Math.max(3000, f.size * 1.1)); const c = f.kind === 'country' ? ask('country', { id: f.id }) : null;
-      const q = c?.bounds; const wide = q ? Math.max((q[3] - q[1]) * 111320, (q[2] - q[0]) * 111320 * Math.cos((q[1] + q[3]) / 2 * Math.PI / 180), 20000) * 1.1 : f.kind === 'sea' ? 4e6 : f.kind === 'lake' ? 6e5 : Math.max(5e5, side * 8);
+      const f = app.found[id]; const whole = ['country', 'sea', 'lake'].includes(f.kind); const side = sideOf(f); const c = f.kind === 'country' ? ask('country', { id: f.id }) : null;
+      const q = c?.bounds; const wide = q ? spanOf(q) : f.kind === 'sea' ? 4e6 : f.kind === 'lake' ? 6e5 : Math.max(5e5, side * 8);
       choose(app, { id: `found-${id}`, found: f, whole, point: !whole, name: f.name, lon: f.lon, lat: f.lat, w: side, h: side, country: c ?? undefined }, wide); break;
     }
     case 'near': if (aim) b.show(aim.lon, aim.lat, Math.max(b.w / b.scale() * 0.3, aim.w * 1.6)); break;
+    case 'country': { const c = aim?.country; if (!c) break; const q = c.bounds; const wide = spanOf(q); choose(app, { id: 'country', found: { kind: 'country', id: c.id }, whole: true, name: nameOf(c), lon: ((q[0] + q[2]) / 2 + 540) % 360 - 180, lat: (q[1] + q[3]) / 2, w: wide / 3, h: wide / 3, country: c }, wide); break; }
     case 'drop': drop(app); break;
     case 'make': await make(app, aim); break;
     case 'map': if (aim && await app.leave()) { await app.opened(app.fresh({ name: aim.name }), { view: 'map' }); app.flat.show(aim.lon, aim.lat, Math.max(aim.w * 3, 2e4)); app.look({ lon: aim.lon, lat: aim.lat }); } break;

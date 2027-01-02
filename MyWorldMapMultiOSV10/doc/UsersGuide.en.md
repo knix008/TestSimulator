@@ -223,6 +223,23 @@ A right click on the globe, on the map or in 3D offers what can be done there as
 
 ![Right click](images/en/strip.webp)
 
+It works on the globe of the start page too. The place or the red pin under the mouse is chosen, and you can open it in 3D, as a map or on the globe, keep it as a favourite, copy its coordinates, fly closer or see the whole country. Beside the earth the menu has only the whole earth, turning, names, and day and night.
+
+![The menu on the globe of the start page](images/en/startmenu.webp)
+
+In the left panel the menu fits the row under the mouse.
+
+| Row | What can be done |
+|---|---|
+| places, what was found | open, only look there, keep as a favourite, copy the coordinates |
+| favourites | the same, rename, take off |
+| recent files | open, take off the list |
+| maps, heights | use, lay over the map, the site of its makers, sources |
+| marks, measures, tracks, views | bring into view, rename, delete |
+| the name of a group | open, close, open all, close all |
+
+![The menu in the left panel](images/en/treemenu.webp)
+
 ## Files
 
 ![The File menu](images/en/file.webp)

@@ -54,6 +54,7 @@ An area is a rectangle in metres around its middle, measured at that latitude. W
 | `places.js` | the forty places and the ways to begin |
 | `map2d.js`, `measure.js` | the flat map, rulers, scale bar, grids |
 | `gl.js`, `view3d.js` | shaders and buffers; camera, light, labels, picking |
+| `context.js` | the menus of the right button on the globe of the start page and in the left panels |
 | `studies.js`, `panels.js`, `settings.js`, `home.js`, `board.js`, `tutorial.js` | panels, settings, start page, tutorial |
 | `sheets.js`, `print.js`, `paginate.js`, `guide.js` | printing and documents |
 | `themes.js`, `icons.js`, `flags.js`, `ui.js`, `i18n.js` | looks and words |
